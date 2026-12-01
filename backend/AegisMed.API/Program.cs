@@ -23,7 +23,7 @@ builder.Services.AddCors(options =>
 
 // Configure PostgreSQL Connection
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
-    ?? "Host=localhost;Database=aegismed_qms_pg;Username=postgres;Password=P@ssw0rd;";
+    ?? "Host=localhost;Database=aegismed_qms_pg;Username=postgres;Password=postgres;";
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(

@@ -3,15 +3,18 @@ using System.IO;
 using System.Threading;
 using Renci.SshNet;
 
-string host = "43.134.114.171";
-string username = "ubuntu";
-string password = "ocean-93@-galaxy";
+string host = Environment.GetEnvironmentVariable("VPS_HOST")
+    ?? throw new InvalidOperationException("Environment variable VPS_HOST is required.");
+string username = Environment.GetEnvironmentVariable("VPS_USERNAME") ?? "ubuntu";
+string password = Environment.GetEnvironmentVariable("VPS_PASSWORD")
+    ?? throw new InvalidOperationException("Environment variable VPS_PASSWORD is required.");
+int port = int.TryParse(Environment.GetEnvironmentVariable("VPS_PORT"), out var p) ? p : 22;
 
 Console.WriteLine("=========================================================");
-Console.WriteLine($"[AEGISMED VPS DEPLOYER] Target: {username}@{host}");
+Console.WriteLine($"[AEGISMED VPS DEPLOYER] Target: {username}@{host}:{port}");
 Console.WriteLine("=========================================================\n");
 
-using var client = new SshClient(host, username, password);
+using var client = new SshClient(host, port, username, password);
 client.ConnectionInfo.Timeout = TimeSpan.FromSeconds(30);
 client.Connect();
 Console.WriteLine("[VPS] SSH Connection Established successfully!\n");
@@ -27,7 +30,7 @@ bool Exec(string cmd, bool sudo = false, int timeoutMinutes = 15)
     // Write remote file
     using (var ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(fullScript)))
     {
-        using var sftp = new SftpClient(host, username, password);
+        using var sftp = new SftpClient(host, port, username, password);
         sftp.Connect();
         sftp.UploadFile(ms, scriptName);
         sftp.Disconnect();
@@ -132,11 +135,12 @@ docker compose up -d
     Console.WriteLine("\nSTEP 8: Seeding Database via DbMigrator inside container...");
     Exec("""
 cd /home/ubuntu/aegismed
+set -a && source .env && set +a
 docker run --rm \
     --network aegismed_default \
     -v /home/ubuntu/aegismed/backend:/src \
     -w /src \
-    -e ConnectionStrings__DefaultConnection="Host=db;Database=aegismed_qms_pg;Username=postgres;Password=P@ssw0rd;" \
+    -e ConnectionStrings__DefaultConnection="Host=db;Database=${POSTGRES_DB:-aegismed_qms_pg};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD};" \
     mcr.microsoft.com/dotnet/sdk:9.0 \
     dotnet run --project DbMigrator/DbMigrator.csproj
 """, sudo: true, timeoutMinutes: 10);

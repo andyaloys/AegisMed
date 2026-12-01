@@ -5,7 +5,7 @@ using System;
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 string connStr = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-    ?? (args.Length > 0 ? args[0] : "Host=localhost;Database=aegismed_qms_pg;Username=postgres;Password=P@ssw0rd;");
+    ?? (args.Length > 0 ? args[0] : "Host=localhost;Database=aegismed_qms_pg;Username=postgres;Password=postgres;");
 
 Console.WriteLine($"Connecting to database with: {connStr.Split(';')[0]}...");
 var optionsBuilder = new DbContextOptionsBuilder<ApplicationDbContext>();

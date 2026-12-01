@@ -24,3 +24,8 @@ Thumbs.db
 scratch/
 docx_text.txt
 .commandcode/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
