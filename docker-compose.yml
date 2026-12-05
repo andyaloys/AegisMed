@@ -50,8 +50,27 @@ services:
     restart: always
     depends_on:
       - backend
+    expose:
+      - "80"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: aegismed-caddy
+    restart: always
+    depends_on:
+      - frontend
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
     logging:
       driver: "json-file"
       options:
@@ -60,3 +79,5 @@ services:
 
 volumes:
   postgres_data:
+  caddy_data:
+  caddy_config:
