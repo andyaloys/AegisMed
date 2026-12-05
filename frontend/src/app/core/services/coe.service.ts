@@ -15,6 +15,8 @@ export interface CoeCenterDto {
 export interface CoePatientCaseDto {
   id: string;
   caseCode: string;
+  parentCaseId?: string;
+  isFollowUpRecord: boolean;
   hospitalSiteId: string;
   hospitalSiteName: string;
   hospitalSiteCode: string;
@@ -49,6 +51,17 @@ export interface CoePatientCaseDto {
   createdDate: string;
   updatedByName?: string;
   updatedDate?: string;
+  // Follow-up sub-record
+  nextFollowUp?: CoeFollowUpSummaryDto;
+  totalFollowUps: number;
+}
+
+export interface CoeFollowUpSummaryDto {
+  id: string;
+  scheduledDate: string;
+  appointmentStatus: string;
+  notes: string;
+  isOverdue: boolean;
 }
 
 export interface CoeOpportunityRow {
@@ -207,6 +220,19 @@ export class CoeService {
 
   deleteCase(id: string): Observable<any> {
     return this.http.delete(this.getApiUrl(`coe/cases/${id}`));
+  }
+
+  // Follow-up sub-records (self-referencing CoePatientCases)
+  getFollowUps(caseId: string): Observable<any[]> {
+    return this.http.get<any[]>(this.getApiUrl(`coe/cases/${caseId}/followups`));
+  }
+
+  createFollowUp(caseId: string, payload: { scheduledDate: string; notes?: string }): Observable<any> {
+    return this.http.post(this.getApiUrl(`coe/cases/${caseId}/followups`), payload);
+  }
+
+  confirmFollowUp(followUpId: string, payload: { status: 'Attended' | 'No-show'; notes?: string }): Observable<any> {
+    return this.http.put(this.getApiUrl(`coe/followups/${followUpId}/confirm`), payload);
   }
 
   // Dashboard CoE

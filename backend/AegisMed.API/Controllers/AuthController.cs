@@ -134,6 +134,7 @@ public class AuthController : ControllerBase
         var jwtKey = _configuration["Jwt:Key"] ?? "AegisMedNursQISecretKeyForJwtTokenAuth2026_SecureLongKey!";
         var jwtIssuer = _configuration["Jwt:Issuer"] ?? "AegisMedAPI";
         var jwtAudience = _configuration["Jwt:Audience"] ?? "AegisMedClients";
+        var expiryHours = int.TryParse(_configuration["Jwt:ExpiryHours"], out var h) ? h : 1;
 
         var claims = new List<Claim>
         {
@@ -160,7 +161,7 @@ public class AuthController : ControllerBase
             issuer: jwtIssuer,
             audience: jwtAudience,
             claims: claims,
-            expires: DateTime.UtcNow.AddHours(24),
+            expires: DateTime.UtcNow.AddHours(expiryHours),
             signingCredentials: creds
         );
 

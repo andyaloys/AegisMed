@@ -54,6 +54,11 @@ public class CoePatientCase
     public DateTime? DateClosed { get; set; }
     public string Notes { get; set; } = string.Empty;
 
+    // Self-referencing: null = kasus utama, ada nilai = follow-up sub-record
+    public Guid? ParentCaseId { get; set; }
+    public CoePatientCase? ParentCase { get; set; }
+    public ICollection<CoePatientCase> FollowUps { get; set; } = new List<CoePatientCase>();
+
     // Audit trail fields
     public Guid? CreatedByUserId { get; set; }
     public string CreatedByName { get; set; } = string.Empty;

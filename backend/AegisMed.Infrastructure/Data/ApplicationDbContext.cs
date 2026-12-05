@@ -230,6 +230,17 @@ public class ApplicationDbContext : DbContext
             .IsRequired(false)
             .OnDelete(DeleteBehavior.SetNull);
 
+        // CoePatientCase self-referencing (follow-up sub-records)
+        modelBuilder.Entity<CoePatientCase>()
+            .HasOne(c => c.ParentCase)
+            .WithMany(c => c.FollowUps)
+            .HasForeignKey(c => c.ParentCaseId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<CoePatientCase>()
+            .HasIndex(c => c.ParentCaseId);
+
         modelBuilder.Entity<AuditLog>()
             .HasIndex(a => a.Timestamp);
 

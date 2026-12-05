@@ -33,6 +33,13 @@ import { NotificationService } from '../../core/services/notification.service';
       font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
     }
     .btn-danger-outline:hover { background: #fff1f2; border-color: #fda4af; }
+    /* Follow-up inline action buttons */
+    .fu-btn { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; cursor: pointer; border: none; transition: opacity 0.15s; }
+    .fu-btn:hover { opacity: 0.8; }
+    .fu-btn-attended { background: #dcfce7; color: #15803d; }
+    .fu-btn-noshow { background: #fee2e2; color: #b91c1c; }
+    .fu-btn-reschedule { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+    .fu-btn-set { background: #0284c7; color: #fff; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; }
     .section-divider-title {
       grid-column: 1 / -1; font-size: 0.78rem; font-weight: 800;
       text-transform: uppercase; letter-spacing: 0.05em; color: #0284c7;
@@ -374,27 +381,34 @@ import { NotificationService } from '../../core/services/notification.service';
                   <th style="text-align:center;">Appointment</th>
                   <th style="text-align:center;">Outcome</th>
                   <th style="text-align:center;">Status Kasus</th>
+                  <th>Follow-up Berikutnya</th>
                   <th style="text-align:right;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 @if (loading) {
                   <tr>
-                    <td colspan="10" style="text-align:center; padding:2rem; color:#64748b;">
+                    <td colspan="11" style="text-align:center; padding:2rem; color:#64748b;">
                       Memuat data Patient Tracker...
                     </td>
                   </tr>
                 } @else if (cases.length === 0) {
                   <tr>
-                    <td colspan="10" style="text-align:center; padding:2.5rem; color:#64748b;">
+                    <td colspan="11" style="text-align:center; padding:2.5rem; color:#64748b;">
                       Belum ada data kasus CoE pada filter yang dipilih. Silakan klik <strong>"+ Input Kasus Baru"</strong> untuk memulai.
                     </td>
                   </tr>
                 } @else {
                   @for (c of cases; track c.id) {
-                    <tr class="hover-row" [class.overdue-row]="c.isFollowUpOverdue">
+                    <tr class="hover-row"
+                        [class.overdue-row]="c.isFollowUpOverdue && !c.isFollowUpRecord"
+                        [style.background]="c.isFollowUpRecord ? 'rgba(224, 242, 254, 0.5)' : ''"
+                        [style.border-left]="c.isFollowUpRecord ? '3px solid #38bdf8' : ''">
                       <td style="white-space:nowrap;">
-                        <div style="font-family:monospace; font-weight:700; color:#0284c7;">{{ c.caseCode }}</div>
+                        @if (c.isFollowUpRecord) {
+                          <div style="font-size:10px; color:#0284c7; font-weight:700; margin-bottom:2px;">↳ FOLLOW-UP</div>
+                        }
+                        <div style="font-family:monospace; font-weight:700; color:#0284c7; font-size:12px;">{{ c.caseCode }}</div>
                         <div style="font-size:0.75rem; color:#64748b;">{{ c.dateIdentified | date:'dd MMM yyyy' }}</div>
                       </td>
                       <td>
@@ -441,15 +455,26 @@ import { NotificationService } from '../../core/services/notification.service';
                         <span class="status-badge" [ngClass]="getCaseStatusBadgeClass(c.caseStatus)">
                           {{ c.caseStatus }}
                         </span>
-                        @if (c.nextFollowUpDate && c.caseStatus !== 'Closed') {
-                          <div style="font-size:0.72rem; margin-top:3px;" [style.color]="c.isFollowUpOverdue ? '#e11d48' : '#64748b'" [style.font-weight]="c.isFollowUpOverdue ? '700' : '500'">
-                            Follow-up: {{ c.nextFollowUpDate | date:'dd/MM/yy' }} {{ c.isFollowUpOverdue ? '⚠️' : '' }}
-                          </div>
-                        }
                         @if (c.dateClosed) {
                           <div style="font-size:0.72rem; color:#64748b; margin-top:2px;">
                             Closed: {{ c.dateClosed | date:'dd/MM/yy' }}
                           </div>
+                        }
+                      </td>
+                      <!-- Follow-up column: cukup tampilkan NextFollowUpDate -->
+                      <td style="min-width:140px; padding:8px 10px; text-align:center;">
+                        @if (c.caseStatus === 'Closed') {
+                          <span class="status-badge badge-verified" style="font-size:10px;">✓ Selesai</span>
+                        } @else if (c.nextFollowUpDate) {
+                          @if (c.isFollowUpOverdue) {
+                            <div style="font-weight:700; color:#e11d48; font-size:12px;">⚠️ {{ c.nextFollowUpDate | date:'dd MMM yyyy' }}</div>
+                            <div style="font-size:10px; color:#e11d48; margin-top:2px;">Jadwal Terlewat</div>
+                          } @else {
+                            <div style="font-weight:600; color:#0284c7; font-size:12px;">📅 {{ c.nextFollowUpDate | date:'dd MMM yyyy' }}</div>
+                            <span class="status-badge badge-l1" style="font-size:9.5px; margin-top:3px;">Scheduled</span>
+                          }
+                        } @else {
+                          <span style="font-size:11px; color:#94a3b8;">—</span>
                         }
                       </td>
                       <td style="text-align:right; white-space:nowrap;">
@@ -735,6 +760,7 @@ import { NotificationService } from '../../core/services/notification.service';
           </div>
         </div>
       }
+
     </div>
   `
 })
@@ -784,11 +810,11 @@ export class CoeTrackerComponent implements OnInit {
   }
 
   get successCount(): number {
-    return this.cases.filter(c => c.outcome === 'Converted' || c.outcome === 'Recovered').length;
+    return this.cases.filter(c => !c.isFollowUpRecord && (c.outcome === 'Converted' || c.outcome === 'Recovered')).length;
   }
 
   get openCount(): number {
-    return this.cases.filter(c => c.caseStatus !== 'Closed').length;
+    return this.cases.filter(c => !c.isFollowUpRecord && c.caseStatus !== 'Closed').length;
   }
 
   get overdueCount(): number {
@@ -900,7 +926,7 @@ export class CoeTrackerComponent implements OnInit {
     });
   }
 
-  private todayStr(): string {
+  todayStr(): string {
     return new Date().toISOString().substring(0, 10);
   }
 

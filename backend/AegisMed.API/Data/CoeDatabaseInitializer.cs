@@ -72,6 +72,15 @@ public static class CoeDatabaseInitializer
             CREATE INDEX IF NOT EXISTS ""IX_CoePatientCases_CoeCenterId"" ON ""CoePatientCases"" (""CoeCenterId"");
         ");
 
+        // 3b. Add ParentCaseId column to CoePatientCases if missing (self-referencing follow-up)
+        context.Database.ExecuteSqlRaw(@"
+            ALTER TABLE ""CoePatientCases"" ADD COLUMN IF NOT EXISTS ""ParentCaseId"" uuid NULL REFERENCES ""CoePatientCases""(""Id"") ON DELETE CASCADE;
+            CREATE INDEX IF NOT EXISTS ""IX_CoePatientCases_ParentCaseId"" ON ""CoePatientCases"" (""ParentCaseId"");
+        ");
+
+        // 3c. Drop CoeFollowUps table if exists (replaced by self-referencing)
+        context.Database.ExecuteSqlRaw(@"DROP TABLE IF EXISTS ""CoeFollowUps"";");
+
         // 4. Create AuditLogs table if not exists
         context.Database.ExecuteSqlRaw(@"
             CREATE TABLE IF NOT EXISTS ""AuditLogs"" (

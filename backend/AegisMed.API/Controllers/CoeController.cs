@@ -98,6 +98,49 @@ public class CoeController : ControllerBase
         return age < 0 ? 0 : age;
     }
 
+    /// <summary>Generate CaseCode untuk follow-up: {rootCode}/FU{n} — selalu dari root kasus utama.</summary>
+    private async Task<(string fuCode, Guid rootCaseId)> GenerateFollowUpCode(CoePatientCase parentCase)
+    {
+        // Pastikan selalu dari root (kasus utama), bukan dari sesama follow-up
+        var rootCase = parentCase.ParentCaseId == null
+            ? parentCase
+            : await _context.CoePatientCases.FindAsync(parentCase.ParentCaseId) ?? parentCase;
+
+        var existingFuCount = await _context.CoePatientCases
+            .CountAsync(c => c.ParentCaseId == rootCase.Id);
+
+        var rootBase = rootCase.CaseCode.Contains('/') ? rootCase.CaseCode.Split('/')[0] : rootCase.CaseCode;
+        return ($"{rootBase}/FU{existingFuCount + 1}", rootCase.Id);
+    }
+
+    private CoePatientCase BuildFollowUpRecord(CoePatientCase source, Guid rootCaseId, string fuCode, DateTime scheduledDate)
+    {
+        return new CoePatientCase
+        {
+            Id = Guid.NewGuid(),
+            ParentCaseId = rootCaseId,
+            CaseCode = fuCode,
+            HospitalSiteId = source.HospitalSiteId,
+            DateIdentified = scheduledDate,
+            PatientName = source.PatientName,
+            MedicalRecord = source.MedicalRecord,
+            DateOfBirth = source.DateOfBirth,
+            Diagnosis = source.Diagnosis,
+            DoctorName = source.DoctorName,
+            CoeCenterId = source.CoeCenterId,
+            PatientNavigator = source.PatientNavigator,
+            ReferralSource = source.ReferralSource,
+            OpportunityType = source.OpportunityType,
+            ServiceDepartment = source.ServiceDepartment,
+            AppointmentStatus = "Scheduled",
+            Outcome = "Pending",
+            CaseStatus = "Open",
+            CreatedByUserId = CurrentUserId,
+            CreatedByName = CurrentUserFullName,
+            CreatedDate = DateTime.UtcNow
+        };
+    }
+
     // ══════════════════════════════════════════════════════════════════
     // 1. MASTER REFERENSI CoE CENTERS
     // ══════════════════════════════════════════════════════════════════
@@ -265,6 +308,7 @@ public class CoeController : ControllerBase
             .Include(c => c.HospitalSite)
             .Include(c => c.CoeCenter)
             .Include(c => c.ReferralSite)
+            .Include(c => c.FollowUps)
             .AsQueryable();
 
         // Enforce hospital-level restriction for non-corporate users (CoeNavigator & CoeDoctor)
@@ -308,6 +352,8 @@ public class CoeController : ControllerBase
         {
             c.Id,
             c.CaseCode,
+            c.ParentCaseId,
+            IsFollowUpRecord = c.ParentCaseId != null,
             c.HospitalSiteId,
             HospitalSiteName = c.HospitalSite?.Name ?? "",
             HospitalSiteCode = c.HospitalSite?.Code ?? "",
@@ -345,7 +391,20 @@ public class CoeController : ControllerBase
             c.CreatedByName,
             c.CreatedDate,
             c.UpdatedByName,
-            c.UpdatedDate
+            c.UpdatedDate,
+            // Follow-up sub-records dari self-referencing (AppointmentStatus == "Scheduled" = aktif)
+            NextFollowUp = c.FollowUps
+                .Where(f => f.AppointmentStatus == "Scheduled")
+                .OrderBy(f => f.DateIdentified)
+                .Select(f => new {
+                    f.Id,
+                    ScheduledDate = f.DateIdentified,
+                    f.AppointmentStatus,
+                    f.Notes,
+                    IsOverdue = f.DateIdentified.Date < today
+                })
+                .FirstOrDefault(),
+            TotalFollowUps = c.FollowUps.Count
         });
 
         return Ok(result);
@@ -481,6 +540,13 @@ public class CoeController : ControllerBase
             $"Input kasus CoE {entity.CaseCode} ({center.Name}, {entity.OpportunityType}, RM: {entity.MedicalRecord})",
             effectiveSiteId);
 
+        // Auto-create follow-up sub-record jika NextFollowUpDate diisi dari form input
+        if (entity.NextFollowUpDate.HasValue)
+        {
+            var (fuCode, rootId) = await GenerateFollowUpCode(entity);
+            _context.CoePatientCases.Add(BuildFollowUpRecord(entity, rootId, fuCode, entity.NextFollowUpDate.Value));
+        }
+
         await _context.SaveChangesAsync();
         return Ok(new { message = "Kasus Patient Tracker berhasil disimpan.", id = entity.Id, caseCode = entity.CaseCode });
     }
@@ -530,11 +596,32 @@ public class CoeController : ControllerBase
             entity.ClosureReason = null;
         }
 
+        var oldNextFollowUp = entity.NextFollowUpDate;
         entity.NextFollowUpDate = dto.NextFollowUpDate?.Date;
         entity.Notes = dto.Notes?.Trim() ?? "";
         entity.UpdatedByUserId = CurrentUserId;
         entity.UpdatedByName = CurrentUserFullName;
         entity.UpdatedDate = DateTime.UtcNow;
+
+        // Auto-sync follow-up sub-record jika NextFollowUpDate berubah
+        var newDate = dto.NextFollowUpDate?.Date;
+        if (newDate.HasValue && newDate != oldNextFollowUp?.Date)
+        {
+            // Batalkan follow-up aktif sebelumnya
+            var rootCaseId = entity.ParentCaseId ?? entity.Id;
+            var existingScheduled = await _context.CoePatientCases
+                .Where(f => f.ParentCaseId == rootCaseId && f.AppointmentStatus == "Scheduled")
+                .ToListAsync();
+            foreach (var prev in existingScheduled)
+            {
+                prev.AppointmentStatus = "Cancelled";
+                prev.UpdatedByName = CurrentUserFullName;
+                prev.UpdatedDate = DateTime.UtcNow;
+            }
+
+            var (fuCode, rootId) = await GenerateFollowUpCode(entity);
+            _context.CoePatientCases.Add(BuildFollowUpRecord(entity, rootId, fuCode, newDate.Value));
+        }
 
         var newSummary = $"Status={entity.CaseStatus}, Outcome={entity.Outcome}, Appt={entity.AppointmentStatus}";
         LogAudit("UPDATE", "CoePatientCase", entity.Id.ToString(),
@@ -566,7 +653,143 @@ public class CoeController : ControllerBase
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // 3. PERFORMANCE DASHBOARD (EXACT EXCEL FORMULAS)
+    // 3. COE FOLLOW-UP SUB-RECORDS (self-referencing CoePatientCases)
+    // ══════════════════════════════════════════════════════════════════
+
+    public class CreateFollowUpDto
+    {
+        public DateTime ScheduledDate { get; set; }
+        public string Notes { get; set; } = string.Empty;
+    }
+
+    public class ConfirmFollowUpDto
+    {
+        /// <summary>Attended | No-show</summary>
+        public string Status { get; set; } = string.Empty;
+        public string Notes { get; set; } = string.Empty;
+    }
+
+    /// <summary>GET semua follow-up untuk satu kasus (sub-records dari tabel yang sama).</summary>
+    [HttpGet("cases/{caseId}/followups")]
+    public async Task<IActionResult> GetFollowUps(Guid caseId)
+    {
+        if (!HasCoeAccess()) return Forbid();
+
+        var patientCase = await _context.CoePatientCases.FindAsync(caseId);
+        if (patientCase == null) return NotFound(new { message = "Data kasus tidak ditemukan." });
+        if (!IsCorporateCoe() && patientCase.HospitalSiteId != CurrentHospitalSiteId)
+            return Forbid();
+
+        var today = DateTime.UtcNow.Date;
+        var followUps = await _context.CoePatientCases
+            .Where(f => f.ParentCaseId == caseId)
+            .OrderByDescending(f => f.DateIdentified)
+            .Select(f => new {
+                f.Id,
+                f.ParentCaseId,
+                ScheduledDate = f.DateIdentified,
+                f.AppointmentStatus,
+                f.Notes,
+                f.CreatedByName,
+                f.CreatedDate,
+                f.UpdatedByName,
+                IsOverdue = f.AppointmentStatus == "Scheduled" && f.DateIdentified.Date < today
+            })
+            .ToListAsync();
+
+        return Ok(followUps);
+    }
+
+    /// <summary>POST — set follow-up baru (Scheduled) untuk satu kasus sebagai sub-record.</summary>
+    [HttpPost("cases/{caseId}/followups")]
+    public async Task<IActionResult> CreateFollowUp(Guid caseId, [FromBody] CreateFollowUpDto dto)
+    {
+        if (!HasCoeAccess()) return Forbid();
+
+        var parentCase = await _context.CoePatientCases.FindAsync(caseId);
+        if (parentCase == null) return NotFound(new { message = "Data kasus tidak ditemukan." });
+        if (!IsCorporateCoe() && parentCase.HospitalSiteId != CurrentHospitalSiteId)
+            return Forbid();
+        if (parentCase.CaseStatus == "Closed")
+            return BadRequest(new { message = "Tidak dapat menambah follow-up pada kasus yang sudah Closed." });
+
+        // Batalkan semua follow-up aktif sebelumnya (AppointmentStatus = Scheduled → Cancelled)
+        var existingScheduled = await _context.CoePatientCases
+            .Where(f => f.ParentCaseId == caseId && f.AppointmentStatus == "Scheduled")
+            .ToListAsync();
+        foreach (var prev in existingScheduled)
+        {
+            prev.AppointmentStatus = "Cancelled";
+            prev.UpdatedByName = CurrentUserFullName;
+            prev.UpdatedDate = DateTime.UtcNow;
+        }
+
+        // Buat sub-record follow-up baru dengan format {rootCode}/FU{n}
+        var (fuCode2, rootId2) = await GenerateFollowUpCode(parentCase);
+        var followUp = BuildFollowUpRecord(parentCase, rootId2, fuCode2, dto.ScheduledDate.Date);
+        followUp.Notes = dto.Notes?.Trim() ?? "";
+
+        // Sync NextFollowUpDate pada kasus induk
+        parentCase.NextFollowUpDate = dto.ScheduledDate.Date;
+        parentCase.UpdatedByUserId = CurrentUserId;
+        parentCase.UpdatedByName = CurrentUserFullName;
+        parentCase.UpdatedDate = DateTime.UtcNow;
+
+        _context.CoePatientCases.Add(followUp);
+        LogAudit("CREATE", "CoeFollowUp", followUp.Id.ToString(),
+            $"Set follow-up {dto.ScheduledDate:dd-MM-yyyy} untuk kasus {parentCase.CaseCode}",
+            parentCase.HospitalSiteId);
+
+        await _context.SaveChangesAsync();
+        return Ok(new { message = "Follow-up berhasil dijadwalkan.", id = followUp.Id, scheduledDate = followUp.DateIdentified });
+    }
+
+    /// <summary>PUT — konfirmasi follow-up sub-record (Attended / No-show).</summary>
+    [HttpPut("followups/{id}/confirm")]
+    public async Task<IActionResult> ConfirmFollowUp(Guid id, [FromBody] ConfirmFollowUpDto dto)
+    {
+        if (!HasCoeAccess()) return Forbid();
+
+        var followUp = await _context.CoePatientCases
+            .Include(f => f.ParentCase)
+            .FirstOrDefaultAsync(f => f.Id == id && f.ParentCaseId != null);
+
+        if (followUp == null) return NotFound(new { message = "Data follow-up tidak ditemukan." });
+        if (!IsCorporateCoe() && followUp.HospitalSiteId != CurrentHospitalSiteId)
+            return Forbid();
+
+        var validStatuses = new[] { "Attended", "No-show" };
+        if (!validStatuses.Contains(dto.Status))
+            return BadRequest(new { message = "Status harus 'Attended' atau 'No-show'." });
+
+        followUp.AppointmentStatus = dto.Status;
+        if (!string.IsNullOrWhiteSpace(dto.Notes))
+            followUp.Notes = dto.Notes.Trim();
+        followUp.UpdatedByUserId = CurrentUserId;
+        followUp.UpdatedByName = CurrentUserFullName;
+        followUp.UpdatedDate = DateTime.UtcNow;
+
+        // Sync AppointmentStatus & LastContactDate pada kasus induk
+        if (followUp.ParentCase != null)
+        {
+            followUp.ParentCase.AppointmentStatus = dto.Status;
+            followUp.ParentCase.LastContactDate = DateTime.UtcNow.Date;
+            followUp.ParentCase.NextFollowUpDate = null;
+            followUp.ParentCase.UpdatedByUserId = CurrentUserId;
+            followUp.ParentCase.UpdatedByName = CurrentUserFullName;
+            followUp.ParentCase.UpdatedDate = DateTime.UtcNow;
+        }
+
+        LogAudit("UPDATE", "CoeFollowUp", followUp.Id.ToString(),
+            $"Konfirmasi follow-up {followUp.DateIdentified:dd-MM-yyyy} → {dto.Status} (kasus {followUp.ParentCase?.CaseCode})",
+            followUp.HospitalSiteId);
+
+        await _context.SaveChangesAsync();
+        return Ok(new { message = $"Follow-up ditandai sebagai {dto.Status}." });
+    }
+
+    // ══════════════════════════════════════════════════════════════════
+    // 4. PERFORMANCE DASHBOARD (EXACT EXCEL FORMULAS)
     // ══════════════════════════════════════════════════════════════════
 
     [HttpGet("dashboard")]
@@ -582,6 +805,7 @@ public class CoeController : ControllerBase
         var query = _context.CoePatientCases
             .Include(c => c.HospitalSite)
             .Include(c => c.CoeCenter)
+            .Where(c => c.ParentCaseId == null)  // hanya kasus utama
             .AsQueryable();
 
         if (!IsCorporateCoe())
