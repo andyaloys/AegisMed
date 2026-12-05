@@ -76,7 +76,7 @@ import { AuthService } from '../../core/services/auth.service';
           <div class="hero-footer">
             <div class="security-badge">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <span>Dilindungi JWT Authentication, Group RBAC &amp; Audit Trail</span>
+              <span>Koneksi terenkripsi • Hak akses sesuai peran &amp; riwayat aktivitas tercatat</span>
             </div>
           </div>
         </div>
@@ -166,7 +166,7 @@ import { AuthService } from '../../core/services/auth.service';
           </form>
 
           <div class="form-footer">
-            <p>Akses modul &amp; data rumah sakit otomatis menyesuaikan Group Role Anda.</p>
+            <p>Menu dan data rumah sakit otomatis menyesuaikan peran tugas Anda.</p>
             <span>&copy; 2026 AegisMed • Clinical Quality &amp; CoE Management</span>
           </div>
         </div>
