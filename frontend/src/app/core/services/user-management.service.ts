@@ -8,6 +8,7 @@ export interface AppRoleDto {
   displayName: string;
   scope: string;
   level: number;
+  moduleGroup?: string;
   permissionsJson: string;
 }
 
@@ -35,6 +36,7 @@ export interface AppUserDto {
   roleDisplayName: string;
   roleScope: string;
   roleLevel: number;
+  moduleGroup?: string;
   hospitalSiteId: string;
   hospitalSiteName: string;
   hospitalSiteCode: string;

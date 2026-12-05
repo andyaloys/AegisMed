@@ -11,6 +11,7 @@ public class AppRole
     public string DisplayName { get; set; } = string.Empty;  // "PSQO / PJ Shift", "Kepala Unit", etc.
     public string Scope { get; set; } = string.Empty;        // "Unit", "Hospital", "Corporate"
     public int Level { get; set; }                            // 1=PSQO, 2=Kanit, 3=KadeptNQ, 4=NQCorp (approval chain order)
+    public string ModuleGroup { get; set; } = "QUALITY";      // "QUALITY", "COE", "ALL"
     
     /// <summary>
     /// JSON string of permission flags, e.g.:

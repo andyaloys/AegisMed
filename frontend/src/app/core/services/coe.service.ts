@@ -1,0 +1,235 @@
+import { Injectable } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable } from 'rxjs';
+
+export interface CoeCenterDto {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  isActive: boolean;
+  caseCount?: number;
+}
+
+export interface CoePatientCaseDto {
+  id: string;
+  caseCode: string;
+  hospitalSiteId: string;
+  hospitalSiteName: string;
+  hospitalSiteCode: string;
+  dateIdentified: string;
+  patientName: string;
+  medicalRecord: string;
+  dateOfBirth?: string;
+  age?: number;
+  diagnosis: string;
+  doctorName: string;
+  coeCenterId: string;
+  coeCenterName: string;
+  coeCenterCode: string;
+  patientNavigator: string;
+  referralSource: string;
+  referralSiteId?: string;
+  referralSiteName?: string;
+  referralExternalName?: string;
+  referralDisplay: string;
+  opportunityType: string;
+  serviceDepartment: string;
+  lastContactDate?: string;
+  appointmentStatus: string;
+  outcome: string;
+  caseStatus: string;
+  closureReason?: string;
+  nextFollowUpDate?: string;
+  isFollowUpOverdue: boolean;
+  dateClosed?: string;
+  notes: string;
+  createdByName: string;
+  createdDate: string;
+  updatedByName?: string;
+  updatedDate?: string;
+}
+
+export interface CoeOpportunityRow {
+  opportunityType: string;
+  totalCases: number;
+  successfulOutcomes: number;
+  eligibleDecided: number;
+  successRate: number;
+  openCases: number;
+}
+
+export interface CoeDashboardDto {
+  summary: {
+    totalCases: number;
+    conversionRate: number;
+    conversionSuccess: number;
+    conversionDecided: number;
+    leakageRecoveries: number;
+    recoveryRate: number;
+    openPendingCases: number;
+    overdueFollowUps: number;
+  };
+  performanceByOpportunityType: CoeOpportunityRow[];
+  outcomeSnapshot: {
+    converted: number;
+    recovered: number;
+    notConverted: number;
+    pending: number;
+    appointmentsAttended: number;
+    appointmentsNoShow: number;
+  };
+  coeBreakdown: {
+    coeCenterId: string;
+    coeName: string;
+    coeCode: string;
+    totalCases: number;
+    converted: number;
+    recovered: number;
+    openCases: number;
+    conversionRate: number;
+  }[];
+  siteBreakdown: {
+    siteId: string;
+    siteName: string;
+    siteCode: string;
+    totalCases: number;
+    converted: number;
+    recovered: number;
+    openCases: number;
+    conversionRate: number;
+  }[];
+  navigators: string[];
+}
+
+export interface AuditLogDto {
+  id: string;
+  userId?: string;
+  userName: string;
+  roleName: string;
+  hospitalSiteId?: string;
+  module: string;
+  action: string;
+  entityName: string;
+  entityId: string;
+  summary: string;
+  ipAddress: string;
+  timestamp: string;
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class CoeService {
+  // Reference dropdowns matching Excel Patient Navigator Tracking Tool
+  readonly opportunityTypes = [
+    'Surgery Conversion',
+    'Surgery Leakage Recovery',
+    'Inpatient Admission Conversion',
+    'OPD Follow-Up Conversion',
+    'Specialist Referral Conversion',
+    'Radiology & Laboratory Conversion',
+    'Patient Leakage Recovery',
+    'Appointment Attendance',
+    'Pending Patient Closure'
+  ];
+
+  readonly appointmentStatuses = ['Pending', 'Scheduled', 'Attended', 'No-show', 'Cancelled'];
+  readonly outcomes = ['Pending', 'Converted', 'Recovered', 'Not Converted'];
+  readonly caseStatuses = ['Open', 'Pending', 'Closed'];
+  readonly referralSources = ['Internal', 'External', 'Self-referral', 'Other'];
+  readonly serviceDepartments = ['Surgery', 'Inpatient', 'OPD', 'Specialist Clinic', 'Radiology', 'Laboratory', 'Emergency', 'Other'];
+  readonly closureReasons = [
+    'Service completed',
+    'Patient declined',
+    'Unable to contact',
+    'Referred elsewhere',
+    'Duplicate / entered in error',
+    'Other'
+  ];
+
+  constructor(private http: HttpClient) {}
+
+  private getApiUrl(endpoint: string): string {
+    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const baseUrl = isLocal ? 'http://localhost:5000/api' : '/api';
+    return `${baseUrl}/${endpoint}`;
+  }
+
+  // Master CoE Centers
+  getCenters(includeInactive = false): Observable<CoeCenterDto[]> {
+    return this.http.get<CoeCenterDto[]>(this.getApiUrl(`coe/centers?includeInactive=${includeInactive}`));
+  }
+
+  createCenter(payload: Partial<CoeCenterDto>): Observable<any> {
+    return this.http.post(this.getApiUrl('coe/centers'), payload);
+  }
+
+  updateCenter(id: string, payload: Partial<CoeCenterDto>): Observable<any> {
+    return this.http.put(this.getApiUrl(`coe/centers/${id}`), payload);
+  }
+
+  deleteCenter(id: string): Observable<any> {
+    return this.http.delete(this.getApiUrl(`coe/centers/${id}`));
+  }
+
+  // Patient Tracker Cases
+  getCases(filters: {
+    siteId?: string;
+    coeCenterId?: string;
+    opportunityType?: string;
+    caseStatus?: string;
+    outcome?: string;
+    navigator?: string;
+    startDate?: string;
+    endDate?: string;
+    search?: string;
+  } = {}): Observable<CoePatientCaseDto[]> {
+    let params = new HttpParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v) params = params.set(k, v);
+    });
+    return this.http.get<CoePatientCaseDto[]>(this.getApiUrl('coe/cases'), { params });
+  }
+
+  getCaseById(id: string): Observable<CoePatientCaseDto> {
+    return this.http.get<CoePatientCaseDto>(this.getApiUrl(`coe/cases/${id}`));
+  }
+
+  createCase(payload: any): Observable<any> {
+    return this.http.post(this.getApiUrl('coe/cases'), payload);
+  }
+
+  updateCase(id: string, payload: any): Observable<any> {
+    return this.http.put(this.getApiUrl(`coe/cases/${id}`), payload);
+  }
+
+  deleteCase(id: string): Observable<any> {
+    return this.http.delete(this.getApiUrl(`coe/cases/${id}`));
+  }
+
+  // Dashboard CoE
+  getDashboard(filters: {
+    siteId?: string;
+    coeCenterId?: string;
+    navigator?: string;
+    startDate?: string;
+    endDate?: string;
+  } = {}): Observable<CoeDashboardDto> {
+    let params = new HttpParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v) params = params.set(k, v);
+    });
+    return this.http.get<CoeDashboardDto>(this.getApiUrl('coe/dashboard'), { params });
+  }
+
+  // Audit Logs (Admin)
+  getAuditLogs(filters: { module?: string; action?: string; search?: string; limit?: number } = {}): Observable<AuditLogDto[]> {
+    let params = new HttpParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') params = params.set(k, String(v));
+    });
+    return this.http.get<AuditLogDto[]>(this.getApiUrl('auditlogs'), { params });
+  }
+}

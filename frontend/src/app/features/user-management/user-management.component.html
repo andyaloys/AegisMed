@@ -74,6 +74,7 @@
             </td>
             <td>
               <div class="role-badge font-semibold">{{ u.roleDisplayName }}</div>
+              <div class="text-xs text-muted">Group: {{ u.moduleGroup || 'QUALITY' }}</div>
             </td>
             <td>
               <span class="scope-pill" [ngClass]="getRoleBadgeClass(u.roleScope)">
@@ -92,8 +93,8 @@
             </td>
             <td class="text-right whitespace-nowrap">
               <div class="flex gap-2 justify-end">
-                <button class="btn-switch-role" (click)="switchToUser(u)" title="Simulasi login sebagai user ini">
-                  👤 Coba Peran
+                <button class="btn-switch-role" (click)="openEditModal(u)" title="Edit Data Pengguna">
+                  ✏️ Edit
                 </button>
                 <button class="btn-reset-pw" (click)="openResetModal(u)" title="Reset Password">
                   🔑 Reset
@@ -118,33 +119,33 @@
         <button class="modal-close-btn" (click)="closeCreateModal()">&times;</button>
       </div>
 
-      <div class="modal-body">
+      <form class="modal-body" autocomplete="off" (submit)="$event.preventDefault()">
         <div class="form-group">
           <label>Nama Lengkap</label>
-          <input type="text" [(ngModel)]="newUser.fullName" class="form-input" placeholder="Misal: Ns. Rina Kartika, S.Kep" />
+          <input type="text" name="new_full_name" autocomplete="off" [(ngModel)]="newUser.fullName" class="form-input" placeholder="Misal: Ns. Rina Kartika, S.Kep" />
         </div>
 
         <div class="form-grid-2 mt-3">
           <div class="form-group">
             <label>Username</label>
-            <input type="text" [(ngModel)]="newUser.username" class="form-input" placeholder="rina.kartika" />
+            <input type="text" name="new_account_username" autocomplete="off" [(ngModel)]="newUser.username" class="form-input" placeholder="misal: admin.nsi" />
           </div>
           <div class="form-group">
             <label>Email</label>
-            <input type="email" [(ngModel)]="newUser.email" class="form-input" placeholder="rina@aegismed.id" />
+            <input type="email" name="new_account_email" autocomplete="off" [(ngModel)]="newUser.email" class="form-input" placeholder="rina@aegismed.id" />
           </div>
         </div>
 
         <div class="form-group mt-3">
           <label>Password Awal</label>
-          <input type="password" [(ngModel)]="newUser.password" class="form-input" placeholder="Minimal 6 karakter" />
+          <input type="password" name="new_account_password" autocomplete="new-password" [(ngModel)]="newUser.password" class="form-input" placeholder="Minimal 6 karakter" />
         </div>
 
         <div class="form-group mt-3">
           <label>Peran (Role & Wewenang)</label>
           <select [(ngModel)]="newUser.roleId" class="form-input font-medium">
             <option *ngFor="let r of roles" [value]="r.id">
-              {{ r.displayName }} — Cakupan: {{ r.scope }} (Level {{ r.level }})
+              [{{ r.moduleGroup || 'QUALITY' }}] {{ r.displayName }} — Cakupan: {{ r.scope }}
             </option>
           </select>
         </div>
@@ -158,18 +159,90 @@
           </div>
           <div class="form-group">
             <label>Unit Spesifik (Opsional)</label>
-            <select [(ngModel)]="newUser.hospitalUnitId" class="form-input">
+            <select name="new_account_unit" [(ngModel)]="newUser.hospitalUnitId" class="form-input">
               <option value="">Semua Unit (Hospital / Corp)</option>
               <option *ngFor="let u of units" [value]="u.id">{{ u.name }} ({{ u.code }})</option>
             </select>
           </div>
         </div>
-      </div>
+      </form>
 
       <div class="modal-footer">
         <button class="btn-secondary" (click)="closeCreateModal()">Batal</button>
         <button class="btn-primary" [disabled]="submitting" (click)="createUser()">
           {{ submitting ? 'Menyimpan...' : 'Simpan Pengguna' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit User Modal -->
+  <div class="modal-backdrop" *ngIf="editModalOpen" (click)="closeEditModal()"></div>
+  <div class="modal-dialog modal-md" *ngIf="editModalOpen">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title">✏️ Edit Data Pengguna</h2>
+          <p class="modal-subtitle">Perbarui informasi akun, peran/group, serta otorisasi RS / Unit.</p>
+        </div>
+        <button class="modal-close-btn" (click)="closeEditModal()">&times;</button>
+      </div>
+
+      <form class="modal-body" autocomplete="off" (submit)="$event.preventDefault()">
+        <div class="form-group">
+          <label>Nama Lengkap</label>
+          <input type="text" name="edit_full_name" autocomplete="off" [(ngModel)]="editUser.fullName" class="form-input" />
+        </div>
+
+        <div class="form-grid-2 mt-3">
+          <div class="form-group">
+            <label>Username (Permanen)</label>
+            <input type="text" name="edit_account_username" [value]="editUser.username" class="form-input font-mono" disabled title="Username tidak dapat diubah" />
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="edit_account_email" autocomplete="off" [(ngModel)]="editUser.email" class="form-input" />
+          </div>
+        </div>
+
+        <div class="form-group mt-3">
+          <label>Peran (Role &amp; Group Wewenang)</label>
+          <select name="edit_account_role" [(ngModel)]="editUser.roleId" class="form-input font-medium">
+            <option *ngFor="let r of roles" [value]="r.id">
+              [{{ r.moduleGroup || 'QUALITY' }}] {{ r.displayName }} — Cakupan: {{ r.scope }}
+            </option>
+          </select>
+        </div>
+
+        <div class="form-grid-2 mt-3">
+          <div class="form-group">
+            <label>Rumah Sakit</label>
+            <select name="edit_account_site" [(ngModel)]="editUser.hospitalSiteId" (change)="onEditSiteChange(editUser.hospitalSiteId)" class="form-input">
+              <option *ngFor="let s of sites" [value]="s.id">{{ s.name }} ({{ s.code }})</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Unit Spesifik (Opsional)</label>
+            <select name="edit_account_unit" [(ngModel)]="editUser.hospitalUnitId" class="form-input">
+              <option value="">Semua Unit (Hospital / Corp)</option>
+              <option *ngFor="let u of editUnits" [value]="u.id">{{ u.name }} ({{ u.code }})</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group mt-3">
+          <label>Status Akun</label>
+          <select name="edit_account_status" [(ngModel)]="editUser.isActive" class="form-input">
+            <option [ngValue]="true">✓ Aktif (Dapat Login)</option>
+            <option [ngValue]="false">✗ Non-Aktif (Akses Diblokir)</option>
+          </select>
+        </div>
+      </form>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="closeEditModal()">Batal</button>
+        <button class="btn-primary" [disabled]="submitting" (click)="saveEditUser()">
+          {{ submitting ? 'Menyimpan...' : 'Simpan Perubahan' }}
         </button>
       </div>
     </div>

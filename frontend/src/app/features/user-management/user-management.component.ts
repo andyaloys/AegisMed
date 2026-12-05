@@ -38,6 +38,20 @@ export class UserManagementComponent implements OnInit {
     hospitalUnitId: ''
   };
 
+  // Edit Modal
+  editModalOpen = false;
+  editingUserId: string | null = null;
+  editUnits: HospitalUnitDto[] = [];
+  editUser = {
+    fullName: '',
+    username: '',
+    email: '',
+    roleId: '',
+    hospitalSiteId: '',
+    hospitalUnitId: '',
+    isActive: true
+  };
+
   // Reset Password Modal
   resetModalOpen = false;
   selectedUserForReset: AppUserDto | null = null;
@@ -105,6 +119,10 @@ export class UserManagementComponent implements OnInit {
   }
 
   openCreateModal(): void {
+    this.newUser.fullName = '';
+    this.newUser.username = '';
+    this.newUser.email = '';
+    this.newUser.password = '';
     this.createModalOpen = true;
     if (this.newUser.hospitalSiteId) {
       this.onSiteChange(this.newUser.hospitalSiteId);
@@ -113,6 +131,71 @@ export class UserManagementComponent implements OnInit {
 
   closeCreateModal(): void {
     this.createModalOpen = false;
+  }
+
+  openEditModal(user: AppUserDto): void {
+    this.editingUserId = user.id;
+    this.editUser = {
+      fullName: user.fullName || '',
+      username: user.username || '',
+      email: user.email || '',
+      roleId: user.roleId,
+      hospitalSiteId: user.hospitalSiteId,
+      hospitalUnitId: user.hospitalUnitId || '',
+      isActive: user.isActive
+    };
+    this.editModalOpen = true;
+    this.onEditSiteChange(user.hospitalSiteId, user.hospitalUnitId || '');
+  }
+
+  onEditSiteChange(siteId: string, keepUnitId?: string): void {
+    if (!siteId) {
+      this.editUnits = [];
+      this.editUser.hospitalUnitId = '';
+      return;
+    }
+    this.userService.getUnits(siteId).subscribe(units => {
+      this.editUnits = units;
+      if (keepUnitId !== undefined) {
+        this.editUser.hospitalUnitId = keepUnitId;
+      } else if (!units.some(u => u.id === this.editUser.hospitalUnitId)) {
+        this.editUser.hospitalUnitId = '';
+      }
+    });
+  }
+
+  closeEditModal(): void {
+    this.editModalOpen = false;
+    this.editingUserId = null;
+  }
+
+  async saveEditUser(): Promise<void> {
+    if (!this.editingUserId) return;
+    if (!this.editUser.fullName.trim() || !this.editUser.roleId || !this.editUser.hospitalSiteId) {
+      await this.notify.alert('Form Belum Lengkap', 'Nama Lengkap, Role, dan Rumah Sakit wajib diisi.', 'warning');
+      return;
+    }
+
+    this.submitting = true;
+    this.userService.updateUser(this.editingUserId, {
+      fullName: this.editUser.fullName.trim(),
+      email: this.editUser.email.trim(),
+      roleId: this.editUser.roleId,
+      hospitalSiteId: this.editUser.hospitalSiteId,
+      hospitalUnitId: this.editUser.hospitalUnitId || undefined,
+      isActive: this.editUser.isActive
+    }).subscribe({
+      next: () => {
+        this.submitting = false;
+        this.closeEditModal();
+        this.notify.success('Data pengguna berhasil diperbarui.');
+        this.loadUsers();
+      },
+      error: (err) => {
+        this.submitting = false;
+        this.notify.error('Gagal memperbarui user: ' + (err.error?.message || err.message));
+      }
+    });
   }
 
   async createUser(): Promise<void> {
@@ -190,27 +273,6 @@ export class UserManagementComponent implements OnInit {
         this.notify.error('Gagal reset password: ' + (err.error?.message || err.message));
       }
     });
-  }
-
-  switchToUser(user: AppUserDto): void {
-    this.authService.switchUser({
-      id: user.id,
-      fullName: user.fullName,
-      email: user.email,
-      username: user.username,
-      roleName: user.roleName,
-      roleDisplayName: user.roleDisplayName,
-      roleScope: user.roleScope,
-      roleLevel: user.roleLevel,
-      permissionsJson: '',
-      hospitalSiteId: user.hospitalSiteId,
-      hospitalSiteName: user.hospitalSiteName,
-      hospitalSiteCode: user.hospitalSiteCode,
-      hospitalUnitId: user.hospitalUnitId,
-      hospitalUnitName: user.hospitalUnitName,
-      hospitalUnitCode: user.hospitalUnitCode
-    });
-    this.notify.success(`Simulasi peran aktif: ${user.fullName} (${user.roleDisplayName})`, 'Peran Diperbarui');
   }
 
   getRoleBadgeClass(scope: string): string {

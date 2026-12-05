@@ -1,10 +1,12 @@
 using AegisMed.Core.Entities;
 using AegisMed.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AegisMed.API.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class UsersController : ControllerBase
@@ -72,6 +74,7 @@ public class UsersController : ControllerBase
                 RoleDisplayName = u.Role != null ? u.Role.DisplayName : "",
                 RoleScope = u.Role != null ? u.Role.Scope : "",
                 RoleLevel = u.Role != null ? u.Role.Level : 0,
+                ModuleGroup = u.Role != null ? u.Role.ModuleGroup : "QUALITY",
                 u.HospitalSiteId,
                 HospitalSiteName = u.HospitalSite != null ? u.HospitalSite.Name : "",
                 HospitalSiteCode = u.HospitalSite != null ? u.HospitalSite.Code : "",
@@ -146,6 +149,20 @@ public class UsersController : ControllerBase
         };
 
         _context.AppUsers.Add(user);
+        _context.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserName = User.FindFirst("FullName")?.Value ?? User.Identity?.Name ?? "Admin",
+            RoleName = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "Admin",
+            HospitalSiteId = user.HospitalSiteId,
+            Module = "USERS",
+            Action = "CREATE",
+            EntityName = "AppUser",
+            EntityId = user.Id.ToString(),
+            Summary = $"Menambahkan akun user baru: {user.Username} ({user.FullName})",
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "",
+            Timestamp = DateTime.UtcNow
+        });
         await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetUserById), new { id = user.Id }, new { message = "User berhasil dibuat.", id = user.Id });
@@ -157,15 +174,34 @@ public class UsersController : ControllerBase
         var user = await _context.AppUsers.FindAsync(id);
         if (user == null) return NotFound(new { message = "User tidak ditemukan" });
 
-        if (await _context.AppUsers.AnyAsync(u => u.Email.ToLower() == dto.Email.Trim().ToLower() && u.Id != id))
-            return BadRequest(new { message = "Email sudah digunakan oleh user lain." });
+        if (!string.IsNullOrWhiteSpace(dto.Email))
+        {
+            var normEmail = dto.Email.Trim().ToLower();
+            if (await _context.AppUsers.AnyAsync(u => u.Email.ToLower() == normEmail && u.Id != id))
+                return BadRequest(new { message = "Email sudah digunakan oleh user lain." });
+            user.Email = dto.Email.Trim();
+        }
 
         user.FullName = dto.FullName.Trim();
-        user.Email = dto.Email.Trim();
         user.RoleId = dto.RoleId;
         user.HospitalSiteId = dto.HospitalSiteId;
         user.HospitalUnitId = dto.HospitalUnitId;
         user.IsActive = dto.IsActive;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserName = User.FindFirst("FullName")?.Value ?? User.Identity?.Name ?? "Admin",
+            RoleName = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "Admin",
+            HospitalSiteId = user.HospitalSiteId,
+            Module = "USERS",
+            Action = "UPDATE",
+            EntityName = "AppUser",
+            EntityId = user.Id.ToString(),
+            Summary = $"Memperbarui data user: {user.Username} ({user.FullName})",
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "",
+            Timestamp = DateTime.UtcNow
+        });
 
         await _context.SaveChangesAsync();
         return Ok(new { message = "Data user berhasil diperbarui." });
@@ -210,6 +246,7 @@ public class UsersController : ControllerBase
                 r.DisplayName,
                 r.Scope,
                 r.Level,
+                r.ModuleGroup,
                 r.PermissionsJson
             })
             .ToListAsync();

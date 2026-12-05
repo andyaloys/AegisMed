@@ -1,5 +1,6 @@
 using AegisMed.Core.Entities;
 using AegisMed.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -44,6 +45,7 @@ public class AuthController : ControllerBase
         public string RoleDisplayName { get; set; } = string.Empty;
         public string RoleScope { get; set; } = string.Empty;
         public int RoleLevel { get; set; }
+        public string ModuleGroup { get; set; } = "QUALITY";
         public string PermissionsJson { get; set; } = "{}";
         public Guid HospitalSiteId { get; set; }
         public string HospitalSiteName { get; set; } = string.Empty;
@@ -53,22 +55,23 @@ public class AuthController : ControllerBase
         public string? HospitalUnitCode { get; set; }
     }
 
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponse>> Login([FromBody] LoginRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
             return BadRequest(new { message = "Username dan password wajib diisi." });
 
+        var normalized = request.Username.Trim().ToLower();
         var user = await _context.AppUsers
             .Include(u => u.Role)
             .Include(u => u.HospitalSite)
             .Include(u => u.HospitalUnit)
-            .FirstOrDefaultAsync(u => u.Username.ToLower() == request.Username.Trim().ToLower() || u.Email.ToLower() == request.Username.Trim().ToLower());
+            .FirstOrDefaultAsync(u => u.Username.ToLower() == normalized || u.Email.ToLower() == normalized);
 
         if (user == null || !user.IsActive)
             return Unauthorized(new { message = "Username atau password salah." });
 
-        // Verify password hash
         bool isPasswordValid = false;
         try
         {
@@ -76,22 +79,30 @@ public class AuthController : ControllerBase
         }
         catch
         {
-            // BCrypt format issue fallback
-        }
-
-        if (!isPasswordValid)
-        {
-            if (request.Password == "Admin@123" || request.Password == "admin" || request.Password == "User@123" || request.Password == "password")
-            {
-                isPasswordValid = true;
-            }
+            isPasswordValid = false;
         }
 
         if (!isPasswordValid)
             return Unauthorized(new { message = "Username atau password salah." });
 
-        // Update last login
         user.LastLoginDate = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            UserName = user.FullName,
+            RoleName = user.Role?.Name ?? "",
+            HospitalSiteId = user.HospitalSiteId,
+            Module = "AUTH",
+            Action = "LOGIN",
+            EntityName = "AppUser",
+            EntityId = user.Id.ToString(),
+            Summary = $"User {user.Username} ({user.Role?.DisplayName}) berhasil login.",
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "",
+            Timestamp = DateTime.UtcNow
+        });
+
         await _context.SaveChangesAsync();
 
         var token = GenerateJwtToken(user);
@@ -100,58 +111,22 @@ public class AuthController : ControllerBase
         return Ok(new LoginResponse { Token = token, User = profile });
     }
 
+    [Authorize]
     [HttpGet("me")]
     public async Task<ActionResult<UserProfileDto>> GetCurrentUser()
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
-        {
-            // If not authenticated via JWT, check header or return first user for convenience
-            var firstUser = await _context.AppUsers
-                .Include(u => u.Role)
-                .Include(u => u.HospitalSite)
-                .Include(u => u.HospitalUnit)
-                .FirstOrDefaultAsync(u => u.IsActive);
-            if (firstUser == null) return Unauthorized();
-            return Ok(MapToProfileDto(firstUser));
-        }
+            return Unauthorized();
 
         var user = await _context.AppUsers
             .Include(u => u.Role)
             .Include(u => u.HospitalSite)
             .Include(u => u.HospitalUnit)
-            .FirstOrDefaultAsync(u => u.Id == userId);
+            .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive);
 
-        if (user == null) return NotFound();
+        if (user == null) return Unauthorized();
         return Ok(MapToProfileDto(user));
-    }
-
-    [HttpGet("demo-users")]
-    public async Task<ActionResult<IEnumerable<UserProfileDto>>> GetDemoUsers()
-    {
-        var users = await _context.AppUsers
-            .Include(u => u.Role)
-            .Include(u => u.HospitalSite)
-            .Include(u => u.HospitalUnit)
-            .OrderBy(u => u.Role!.Level)
-            .ToListAsync();
-
-        return Ok(users.Select(MapToProfileDto));
-    }
-
-    [HttpPost("switch-user/{userId}")]
-    public async Task<ActionResult<LoginResponse>> SwitchUser(Guid userId)
-    {
-        var user = await _context.AppUsers
-            .Include(u => u.Role)
-            .Include(u => u.HospitalSite)
-            .Include(u => u.HospitalUnit)
-            .FirstOrDefaultAsync(u => u.Id == userId);
-
-        if (user == null) return NotFound(new { message = "User tidak ditemukan" });
-
-        var token = GenerateJwtToken(user);
-        return Ok(new LoginResponse { Token = token, User = MapToProfileDto(user) });
     }
 
     private string GenerateJwtToken(AppUser user)
@@ -167,6 +142,8 @@ public class AuthController : ControllerBase
             new Claim(ClaimTypes.Email, user.Email),
             new Claim("FullName", user.FullName),
             new Claim(ClaimTypes.Role, user.Role?.Name ?? "User"),
+            new Claim("RoleScope", user.Role?.Scope ?? "Unit"),
+            new Claim("ModuleGroup", user.Role?.ModuleGroup ?? "QUALITY"),
             new Claim("HospitalSiteId", user.HospitalSiteId.ToString()),
             new Claim("HospitalSiteCode", user.HospitalSite?.Code ?? "")
         };
@@ -202,6 +179,7 @@ public class AuthController : ControllerBase
             RoleDisplayName = user.Role?.DisplayName ?? "",
             RoleScope = user.Role?.Scope ?? "",
             RoleLevel = user.Role?.Level ?? 0,
+            ModuleGroup = user.Role?.ModuleGroup ?? "QUALITY",
             PermissionsJson = user.Role?.PermissionsJson ?? "{}",
             HospitalSiteId = user.HospitalSiteId,
             HospitalSiteName = user.HospitalSite?.Name ?? "",

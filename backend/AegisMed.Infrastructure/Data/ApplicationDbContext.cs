@@ -28,6 +28,11 @@ public class ApplicationDbContext : DbContext
     public DbSet<PdsaAction> PdsaActions => Set<PdsaAction>();
     public DbSet<ApprovalHistory> ApprovalHistories => Set<ApprovalHistory>();
 
+    // CoE (Centre of Excellence) & Audit Logs
+    public DbSet<CoeCenter> CoeCenters => Set<CoeCenter>();
+    public DbSet<CoePatientCase> CoePatientCases => Set<CoePatientCase>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -200,6 +205,33 @@ public class ApplicationDbContext : DbContext
             .WithMany()
             .HasForeignKey(h => h.ActionById)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // CoE Center → PatientCases
+        modelBuilder.Entity<CoeCenter>()
+            .HasIndex(c => c.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<CoePatientCase>()
+            .HasOne(c => c.HospitalSite)
+            .WithMany()
+            .HasForeignKey(c => c.HospitalSiteId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<CoePatientCase>()
+            .HasOne(c => c.CoeCenter)
+            .WithMany(cc => cc.PatientCases)
+            .HasForeignKey(c => c.CoeCenterId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<CoePatientCase>()
+            .HasOne(c => c.ReferralSite)
+            .WithMany()
+            .HasForeignKey(c => c.ReferralSiteId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<AuditLog>()
+            .HasIndex(a => a.Timestamp);
 
         // ══════════════════════════════════════════════════════════════
         // SEED DATA

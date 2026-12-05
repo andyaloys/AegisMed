@@ -1,10 +1,12 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { filter } from 'rxjs';
 import { DashboardService, DashboardData } from '../../../core/services/dashboard.service';
 import { AuthService, UserProfile } from '../../../core/services/auth.service';
 import { NsiAuditService, NsiCategoryDto } from '../../../core/services/nsi-audit.service';
+import { UserManagementService, HospitalSiteDto } from '../../../core/services/user-management.service';
 import { FeedbackModalComponent } from '../../components/feedback-modal/feedback-modal.component';
 
 @Component({
@@ -16,73 +18,110 @@ import { FeedbackModalComponent } from '../../components/feedback-modal/feedback
 })
 export class MainLayoutComponent implements OnInit {
   data: DashboardData | null = null;
-  loading = true;
-  error = false;
-  errorMessage = '';
-
-  // NSI Categories for Option A sidebar menu
+  sites: HospitalSiteDto[] = [];
   nsiCategories: NsiCategoryDto[] = [];
   activeNsiCategoryExpanded: { [key: string]: boolean } = {};
 
-  // Current User & RBAC
   currentUser: UserProfile | null = null;
-  demoUsers: UserProfile[] = [];
 
   // Theme & Sidebar States
   theme: 'light' | 'dark' = 'light';
   sidebarCollapsed = false;
   mobileMenuOpen = false;
-  activeCategoryExpanded: { [key: string]: boolean } = {
-    goldenHour: true,
-    qualityAssurance: true,
-    nsiAudit: true,
-    nsiMaster: true
+
+  // Top-level module accordions (all collapsed by default, auto-open active module)
+  moduleExpanded: { [key: string]: boolean } = {
+    nsi: false,
+    igd: false,
+    capa: false,
+    coe: false,
+    admin: false
   };
 
-  // Shared Filters
+  // Sub-accordions inside modules
+  activeCategoryExpanded: { [key: string]: boolean } = {
+    nsiMaster: false,
+    goldenHour: false
+  };
+
+  // Shared Site Filter
   selectedSiteId: string | undefined = undefined;
 
-  // Profile Drawer & Preferences
+  // Profile Drawer
   profileDrawerOpen = false;
-  profileTheme: 'navy' | 'light' | 'dark' = 'navy';
-  profileStyle: 'classic' | 'flat' = 'classic';
-  profileLanguage: 'ID' | 'EN' = 'ID';
 
   constructor(
     private dashboardService: DashboardService,
     public authService: AuthService,
-    private nsiService: NsiAuditService
+    private nsiService: NsiAuditService,
+    private userService: UserManagementService,
+    private router: Router
   ) {}
 
   ngOnInit(): void {
-    this.selectedSiteId = this.dashboardService.getSelectedSiteId();
     this.theme = this.dashboardService.getTheme();
-
-    this.dashboardService.theme$.subscribe(t => {
-      this.theme = t;
-    });
+    this.dashboardService.theme$.subscribe(t => this.theme = t);
 
     this.authService.currentUser$.subscribe(user => {
       this.currentUser = user;
+      if (user) {
+        if (!this.authService.isCorporate && user.hospitalSiteId) {
+          this.selectedSiteId = user.hospitalSiteId;
+          this.dashboardService.setSelectedSiteId(user.hospitalSiteId);
+        } else {
+          this.selectedSiteId = this.dashboardService.getSelectedSiteId();
+        }
+      }
     });
 
-    this.authService.getDemoUsers().subscribe(users => {
-      this.demoUsers = users;
-    });
+    this.syncExpandedModuleWithUrl(this.router.url);
+    this.router.events
+      .pipe(filter(ev => ev instanceof NavigationEnd))
+      .subscribe((ev: any) => this.syncExpandedModuleWithUrl(ev.urlAfterRedirects || ev.url));
 
-    this.loadNsiCategories();
-    this.loadLayoutData();
+    if (this.authService.isCorporate || this.authService.isAdmin) {
+      this.userService.getSites().subscribe({
+        next: sites => this.sites = sites,
+        error: () => {}
+      });
+    }
+
+    if (this.authService.canAccessQuality) {
+      this.loadNsiCategories();
+      this.loadLayoutData();
+    }
+  }
+
+  private syncExpandedModuleWithUrl(url: string): void {
+    if (url.startsWith('/coe')) {
+      this.moduleExpanded['coe'] = true;
+    } else if (url.startsWith('/nsi') || url.startsWith('/pdsa')) {
+      this.moduleExpanded['nsi'] = true;
+      if (url.startsWith('/nsi-indicators')) {
+        this.activeCategoryExpanded['nsiMaster'] = true;
+      }
+    } else if (url.startsWith('/project-improvement-igd') || url.startsWith('/ugd')) {
+      this.moduleExpanded['igd'] = true;
+    } else if (url.startsWith('/capa')) {
+      this.moduleExpanded['capa'] = true;
+    } else if (url.startsWith('/users') || url.startsWith('/audit-logs')) {
+      this.moduleExpanded['admin'] = true;
+    }
+  }
+
+  toggleModule(mod: string): void {
+    if (this.sidebarCollapsed) {
+      this.sidebarCollapsed = false;
+      this.moduleExpanded[mod] = true;
+      return;
+    }
+    this.moduleExpanded[mod] = !this.moduleExpanded[mod];
   }
 
   loadNsiCategories(): void {
     this.nsiService.getCategories().subscribe({
       next: (cats) => {
-        // Filter the 4 standard checklist categories (sortOrder 1 to 4)
         this.nsiCategories = cats.filter(c => c.sortOrder <= 4);
-        // By default expand category 1
-        if (this.nsiCategories.length > 0) {
-          this.activeNsiCategoryExpanded[this.nsiCategories[0].id] = true;
-        }
       },
       error: (err) => console.error('Error loading NSI categories:', err)
     });
@@ -93,9 +132,8 @@ export class MainLayoutComponent implements OnInit {
   }
 
   loadLayoutData(): void {
-    this.loading = true;
-    const cleanSiteId = (!this.selectedSiteId || this.selectedSiteId === 'undefined' || this.selectedSiteId === 'null') 
-      ? undefined 
+    const cleanSiteId = (!this.selectedSiteId || this.selectedSiteId === 'undefined' || this.selectedSiteId === 'null')
+      ? undefined
       : this.selectedSiteId;
     this.selectedSiteId = cleanSiteId;
 
@@ -106,36 +144,21 @@ export class MainLayoutComponent implements OnInit {
     ).subscribe({
       next: (res) => {
         this.data = res;
-        this.loading = false;
-        this.error = false;
       },
       error: (err) => {
-        console.error(err);
-        this.error = true;
-        this.errorMessage = 'Gagal memuat konfigurasi layout.';
-        this.loading = false;
+        console.error('Error loading layout metadata:', err);
       }
     });
   }
 
   onSiteFilterChange(): void {
-    const cleanSiteId = (!this.selectedSiteId || this.selectedSiteId === 'undefined' || this.selectedSiteId === 'null') 
-      ? undefined 
+    const cleanSiteId = (!this.selectedSiteId || this.selectedSiteId === 'undefined' || this.selectedSiteId === 'null')
+      ? undefined
       : this.selectedSiteId;
     this.selectedSiteId = cleanSiteId;
     this.dashboardService.setSelectedSiteId(cleanSiteId);
-    this.loadLayoutData();
-  }
-
-  switchRole(userId: string): void {
-    const target = this.demoUsers.find(u => u.id === userId);
-    if (target) {
-      this.authService.switchUser(target);
-      // Auto-set site filter if user is site-bound
-      if (target.roleScope !== 'Corporate' && target.hospitalSiteId) {
-        this.selectedSiteId = target.hospitalSiteId;
-        this.onSiteFilterChange();
-      }
+    if (this.authService.canAccessQuality) {
+      this.loadLayoutData();
     }
   }
 
@@ -148,20 +171,8 @@ export class MainLayoutComponent implements OnInit {
     this.sidebarCollapsed = !this.sidebarCollapsed;
   }
 
-  toggleMobileMenu(): void {
-    this.mobileMenuOpen = !this.mobileMenuOpen;
-  }
-
   toggleCategory(cat: string): void {
     this.activeCategoryExpanded[cat] = !this.activeCategoryExpanded[cat];
-  }
-
-  getSelectedSiteName(): string {
-    if (!this.selectedSiteId || !this.data || !this.data.siteCompliance) {
-      return 'Semua Rumah Sakit';
-    }
-    const site = this.data.siteCompliance.find(s => s.siteId === this.selectedSiteId);
-    return site ? site.siteName : 'Semua Rumah Sakit';
   }
 
   toggleProfileDrawer(): void {
@@ -174,18 +185,5 @@ export class MainLayoutComponent implements OnInit {
 
   setSidebarMode(collapsed: boolean): void {
     this.sidebarCollapsed = collapsed;
-  }
-
-  setThemeOption(theme: 'navy' | 'light' | 'dark'): void {
-    this.profileTheme = theme;
-    if (theme === 'light') {
-      this.dashboardService.setTheme('light');
-    } else {
-      this.dashboardService.setTheme('dark');
-    }
-  }
-
-  setLanguage(lang: 'ID' | 'EN'): void {
-    this.profileLanguage = lang;
   }
 }

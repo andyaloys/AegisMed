@@ -74,6 +74,7 @@ using (var scope = app.Services.CreateScope())
             ALTER TABLE ""EdCaseSubmissions"" ADD COLUMN IF NOT EXISTS ""ApprovedDate"" timestamp with time zone NULL;
             ALTER TABLE ""EdCaseSubmissions"" ADD COLUMN IF NOT EXISTS ""RejectionNotes"" text NULL;
         ");
+        AegisMed.API.Data.CoeDatabaseInitializer.Initialize(context);
     }
     catch (Exception ex)
     {

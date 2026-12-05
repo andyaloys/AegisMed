@@ -1,10 +1,12 @@
 using AegisMed.Core.Entities;
 using AegisMed.Infrastructure.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AegisMed.API.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class NsiAuditController : ControllerBase

@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Router } from '@angular/router';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 
 export interface UserProfile {
@@ -11,6 +12,7 @@ export interface UserProfile {
   roleDisplayName: string;
   roleScope: string;
   roleLevel: number;
+  moduleGroup: 'QUALITY' | 'COE' | 'ALL' | string;
   permissionsJson: string;
   hospitalSiteId: string;
   hospitalSiteName: string;
@@ -35,12 +37,7 @@ export class AuthService {
   private currentUserSubject = new BehaviorSubject<UserProfile | null>(this.getStoredUser());
   currentUser$ = this.currentUserSubject.asObservable();
 
-  constructor(private http: HttpClient) {
-    // If no user stored, fetch demo users and set Admin by default so the app is always usable out of the box
-    if (!this.currentUserSubject.value) {
-      this.initDefaultUser();
-    }
-  }
+  constructor(private http: HttpClient, private router: Router) {}
 
   private getApiUrl(endpoint: string): string {
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
@@ -50,8 +47,10 @@ export class AuthService {
 
   private getStoredUser(): UserProfile | null {
     try {
+      const token = localStorage.getItem(this.TOKEN_KEY);
       const data = localStorage.getItem(this.USER_KEY);
-      return data ? JSON.parse(data) : null;
+      if (!token || !data) return null;
+      return JSON.parse(data);
     } catch {
       return null;
     }
@@ -66,7 +65,7 @@ export class AuthService {
   }
 
   get isLoggedIn(): boolean {
-    return !!this.currentUserSubject.value;
+    return !!this.currentUserSubject.value && !!this.getToken();
   }
 
   get isAdmin(): boolean {
@@ -75,6 +74,22 @@ export class AuthService {
 
   get isCorporate(): boolean {
     return this.currentUser?.roleScope === 'Corporate' || this.isAdmin;
+  }
+
+  get moduleGroup(): string {
+    return (this.currentUser?.moduleGroup || 'QUALITY').toUpperCase();
+  }
+
+  get canAccessQuality(): boolean {
+    return this.isAdmin || this.moduleGroup === 'ALL' || this.moduleGroup === 'QUALITY';
+  }
+
+  get canAccessCoe(): boolean {
+    return this.isAdmin || this.moduleGroup === 'ALL' || this.moduleGroup === 'COE';
+  }
+
+  get canManageCoeCenters(): boolean {
+    return this.isAdmin || this.currentUser?.roleName === 'CoeHeadGroup';
   }
 
   get isNQCorp(): boolean {
@@ -103,6 +118,13 @@ export class AuthService {
     return r === 'Admin' || r === 'PSQO' || r === 'Kanit' || r === 'KadeptNQ';
   }
 
+  getDefaultRoute(): string {
+    if (!this.isLoggedIn) return '/login';
+    if (this.isAdmin) return '/overview';
+    if (this.canAccessCoe && !this.canAccessQuality) return '/coe/dashboard';
+    return '/nsi-dashboard';
+  }
+
   login(username: string, password: string): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(this.getApiUrl('auth/login'), { username, password }).pipe(
       tap(res => {
@@ -113,48 +135,21 @@ export class AuthService {
     );
   }
 
-  switchUser(user: UserProfile) {
-    localStorage.setItem(this.USER_KEY, JSON.stringify(user));
-    this.currentUserSubject.next(user);
+  refreshProfile(): Observable<UserProfile> {
+    return this.http.get<UserProfile>(this.getApiUrl('auth/me')).pipe(
+      tap(user => {
+        localStorage.setItem(this.USER_KEY, JSON.stringify(user));
+        this.currentUserSubject.next(user);
+      })
+    );
   }
 
-  getDemoUsers(): Observable<UserProfile[]> {
-    return this.http.get<UserProfile[]>(this.getApiUrl('auth/demo-users'));
-  }
-
-  logout() {
+  logout(redirect = true): void {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
     this.currentUserSubject.next(null);
-  }
-
-  private initDefaultUser() {
-    this.getDemoUsers().subscribe({
-      next: (users) => {
-        if (users && users.length > 0) {
-          // Default to Admin or Fitrianti (NQ Corp)
-          const admin = users.find(u => u.roleName === 'Admin') || users[0];
-          this.switchUser(admin);
-        }
-      },
-      error: () => {
-        // Fallback static profile if backend not reachable yet
-        const fallback: UserProfile = {
-          id: 'ad000001-0000-0000-0000-000000000001',
-          fullName: 'System Administrator',
-          email: 'admin@aegismed.id',
-          username: 'admin',
-          roleName: 'Admin',
-          roleDisplayName: 'System Administrator',
-          roleScope: 'Corporate',
-          roleLevel: 99,
-          permissionsJson: '{"canInputAudit":true,"canApprove":true,"canCreatePdsa":true,"canVerifyPdsa":true,"canViewDashboardUnit":true,"canViewDashboardMH":true,"canViewDashboardCorp":true,"canExport":true,"canManageUsers":true}',
-          hospitalSiteId: '11111111-1111-1111-1111-111111111111',
-          hospitalSiteName: 'Mayapada Hospital Jakarta Selatan',
-          hospitalSiteCode: 'MHJS'
-        };
-        this.currentUserSubject.next(fallback);
-      }
-    });
+    if (redirect) {
+      this.router.navigate(['/login']);
+    }
   }
 }
