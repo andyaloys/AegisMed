@@ -1,12 +1,15 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
 import * as XLSX from 'xlsx';
 import { CoeService, CoeCenterDto, CoePatientCaseDto } from '../../core/services/coe.service';
 import { AuthService } from '../../core/services/auth.service';
 import { UserManagementService, HospitalSiteDto } from '../../core/services/user-management.service';
 import { NotificationService } from '../../core/services/notification.service';
+import { DashboardService } from '../../core/services/dashboard.service';
 
 @Component({
   selector: 'app-coe-tracker',
@@ -40,6 +43,26 @@ import { NotificationService } from '../../core/services/notification.service';
     .fu-btn-noshow { background: #fee2e2; color: #b91c1c; }
     .fu-btn-reschedule { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
     .fu-btn-set { background: #0284c7; color: #fff; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    /* Pagination */
+    .pagination-bar { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; border-top:1px solid #f1f5f9; font-size:12px; color:#64748b; }
+    /* Sticky columns */
+    .sticky-left { position:sticky; left:0; background:var(--bg-card, #fff); z-index:2; }
+    .sticky-left-2 { position:sticky; left:44px; background:var(--bg-card, #fff); z-index:2; }
+    .sticky-right { position:sticky; right:0; background:var(--bg-card, #fff); z-index:2; box-shadow:-2px 0 6px rgba(0,0,0,0.05); }
+    tbody tr:hover .sticky-left,
+    tbody tr:hover .sticky-left-2,
+    tbody tr:hover .sticky-right { background:#f8fafc; }
+    tbody tr.overdue-row .sticky-left,
+    tbody tr.overdue-row .sticky-left-2,
+    tbody tr.overdue-row .sticky-right { background:rgba(254,226,226,0.35); }
+    .pagination-info { font-size:12px; color:#64748b; }
+    .pagination-controls { display:flex; gap:4px; align-items:center; }
+    .page-btn { min-width:32px; height:32px; padding:0 8px; border-radius:6px; border:1px solid #e2e8f0; background:#fff; color:#334155; font-size:12px; font-weight:600; cursor:pointer; transition:all 0.15s; display:flex; align-items:center; justify-content:center; }
+    .page-btn:hover:not(:disabled) { background:#f8fafc; border-color:#0284c7; color:#0284c7; }
+    .page-btn.active { background:#0284c7; color:#fff; border-color:#0284c7; }
+    .page-btn:disabled { opacity:0.4; cursor:not-allowed; }
+    .page-ellipsis { padding:0 4px; color:#94a3b8; font-size:12px; }
+    .page-size-select { height:32px; padding:0 8px; border-radius:6px; border:1px solid #e2e8f0; background:#fff; font-size:12px; color:#334155; cursor:pointer; }
     .section-divider-title {
       grid-column: 1 / -1; font-size: 0.78rem; font-weight: 800;
       text-transform: uppercase; letter-spacing: 0.05em; color: #0284c7;
@@ -310,18 +333,6 @@ import { NotificationService } from '../../core/services/notification.service';
 
         @if (activeTab === 'cases' && showFilters) {
           <div class="filter-drawer-grid">
-            @if (authService.isCorporate || authService.isAdmin) {
-              <div class="drawer-field">
-                <label>Rumah Sakit</label>
-                <select [(ngModel)]="filterSiteId" (change)="loadCases()">
-                  <option value="">Semua Rumah Sakit</option>
-                  @for (s of sites; track s.id) {
-                    <option [value]="s.id">{{ s.name }} ({{ s.code }})</option>
-                  }
-                </select>
-              </div>
-            }
-
             <div class="drawer-field">
               <label>Layanan CoE</label>
               <select [(ngModel)]="filterCoeId" (change)="loadCases()">
@@ -372,39 +383,43 @@ import { NotificationService } from '../../core/services/notification.service';
             <table class="nsi-table">
               <thead>
                 <tr>
-                  <th>Case ID &amp; Tanggal</th>
+                  <th class="sticky-left" style="width:44px; text-align:center;">No.</th>
+                  <th class="sticky-left-2" style="min-width:160px;">Case ID &amp; Tanggal</th>
                   <th>Rumah Sakit</th>
-                  <th>Identitas Pasien</th>
-                  <th>Layanan CoE &amp; DPJP</th>
-                  <th>Opportunity &amp; Rujukan</th>
+                  <th style="min-width:160px;">Identitas Pasien</th>
+                  <th style="min-width:160px;">Layanan CoE &amp; DPJP</th>
+                  <th style="min-width:160px;">Opportunity &amp; Rujukan</th>
                   <th>Navigator</th>
-                  <th style="text-align:center;">Appointment</th>
-                  <th style="text-align:center;">Outcome</th>
-                  <th style="text-align:center;">Status Kasus</th>
-                  <th>Follow-up Berikutnya</th>
-                  <th style="text-align:right;">Aksi</th>
+                  <th style="text-align:center; min-width:100px;">Appointment</th>
+                  <th style="text-align:center; min-width:110px;">Outcome</th>
+                  <th style="text-align:center; min-width:110px;">Status Kasus</th>
+                  <th style="min-width:160px;">Follow-up Berikutnya</th>
+                  <th class="sticky-right" style="text-align:right; min-width:110px;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 @if (loading) {
                   <tr>
-                    <td colspan="11" style="text-align:center; padding:2rem; color:#64748b;">
+                    <td colspan="12" style="text-align:center; padding:2rem; color:#64748b;">
                       Memuat data Patient Tracker...
                     </td>
                   </tr>
                 } @else if (cases.length === 0) {
                   <tr>
-                    <td colspan="11" style="text-align:center; padding:2.5rem; color:#64748b;">
+                    <td colspan="12" style="text-align:center; padding:2.5rem; color:#64748b;">
                       Belum ada data kasus CoE pada filter yang dipilih. Silakan klik <strong>"+ Input Kasus Baru"</strong> untuk memulai.
                     </td>
                   </tr>
                 } @else {
-                  @for (c of cases; track c.id) {
+                  @for (c of pagedCases; track c.id; let idx = $index) {
                     <tr class="hover-row"
                         [class.overdue-row]="c.isFollowUpOverdue && !c.isFollowUpRecord"
                         [style.background]="c.isFollowUpRecord ? 'rgba(224, 242, 254, 0.5)' : ''"
                         [style.border-left]="c.isFollowUpRecord ? '3px solid #38bdf8' : ''">
-                      <td style="white-space:nowrap;">
+                      <td class="sticky-left" style="text-align:center; color:#94a3b8; font-size:11px; font-weight:600; white-space:nowrap;">
+                        {{ (currentPage - 1) * pageSize + idx + 1 }}
+                      </td>
+                      <td class="sticky-left-2" style="white-space:nowrap;">
                         @if (c.isFollowUpRecord) {
                           <div style="font-size:10px; color:#0284c7; font-weight:700; margin-bottom:2px;">↳ FOLLOW-UP</div>
                         }
@@ -477,10 +492,18 @@ import { NotificationService } from '../../core/services/notification.service';
                           <span style="font-size:11px; color:#94a3b8;">—</span>
                         }
                       </td>
-                      <td style="text-align:right; white-space:nowrap;">
-                        <div style="display:inline-flex; gap:6px;">
-                          <a [routerLink]="['/coe/tracker/edit', c.id]" class="btn-detail" style="text-decoration:none;">Edit</a>
-                          <button type="button" class="btn-danger-outline" (click)="deleteCase(c)">Hapus</button>
+                      <td class="sticky-right" style="text-align:right; white-space:nowrap; padding-left:12px;">
+                        <div style="display:inline-flex; gap:4px; align-items:center;">
+                          <a [routerLink]="['/coe/tracker/edit', c.id]" title="Edit Kasus"
+                             style="text-decoration:none; display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:6px; border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; transition:all 0.15s;"
+                             onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='#eff6ff'">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                          </a>
+                          <button type="button" (click)="deleteCase(c)" title="Hapus Kasus"
+                             style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:6px; border:1px solid #fecaca; background:#fff; color:#e11d48; cursor:pointer; transition:all 0.15s;"
+                             onmouseover="this.style.background='#fff1f2'" onmouseout="this.style.background='#fff'">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -489,6 +512,30 @@ import { NotificationService } from '../../core/services/notification.service';
               </tbody>
             </table>
           </div>
+          <!-- Pagination Footer -->
+          @if (cases.length > pageSize) {
+            <div class="pagination-bar">
+              <div class="pagination-info">
+                Menampilkan {{ (currentPage - 1) * pageSize + 1 }}–{{ Math.min(currentPage * pageSize, cases.length) }} dari {{ cases.length }} entri
+                <select class="page-size-select" style="margin-left:10px;" [(ngModel)]="pageSize" (ngModelChange)="currentPage=1">
+                  <option [value]="10">10 / hal</option>
+                  <option [value]="20">20 / hal</option>
+                  <option [value]="50">50 / hal</option>
+                </select>
+              </div>
+              <div class="pagination-controls">
+                <button class="page-btn" [disabled]="currentPage === 1" (click)="goToPage(currentPage - 1)">‹</button>
+                @for (p of pageNumbers; track p) {
+                  @if (p === -1) {
+                    <span class="page-ellipsis">…</span>
+                  } @else {
+                    <button class="page-btn" [class.active]="p === currentPage" (click)="goToPage(p)">{{ p }}</button>
+                  }
+                }
+                <button class="page-btn" [disabled]="currentPage === totalPages" (click)="goToPage(currentPage + 1)">›</button>
+              </div>
+            </div>
+          }
         </div>
       }
 
@@ -764,7 +811,9 @@ import { NotificationService } from '../../core/services/notification.service';
     </div>
   `
 })
-export class CoeTrackerComponent implements OnInit {
+export class CoeTrackerComponent implements OnInit, OnDestroy {
+  private destroy$ = new Subject<void>();
+  readonly Math = Math; // expose Math to template
   activeTab: 'cases' | 'centers' = 'cases';
   cases: CoePatientCaseDto[] = [];
   centers: CoeCenterDto[] = [];
@@ -775,6 +824,10 @@ export class CoeTrackerComponent implements OnInit {
   saving = false;
   showFilters = false;
   private searchTimer: any = null;
+
+  // Pagination
+  currentPage = 1;
+  pageSize = 10;
 
   search = '';
   filterSiteId = '';
@@ -794,7 +847,8 @@ export class CoeTrackerComponent implements OnInit {
     public coeService: CoeService,
     public authService: AuthService,
     private userService: UserManagementService,
-    private notify: NotificationService
+    private notify: NotificationService,
+    private dashboardService: DashboardService
   ) {}
 
   ngOnInit(): void {
@@ -806,7 +860,15 @@ export class CoeTrackerComponent implements OnInit {
       next: res => this.sites = res,
       error: () => {}
     });
-    this.loadCases();
+    // Reload saat navbar site selector berubah
+    this.dashboardService.selectedSiteId$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.loadCases());
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   get successCount(): number {
@@ -825,9 +887,36 @@ export class CoeTrackerComponent implements OnInit {
     return this.cases.filter(c => !c.isFollowUpRecord).length;
   }
 
+  get totalPages(): number {
+    return Math.ceil(this.cases.length / this.pageSize);
+  }
+
+  get pagedCases(): CoePatientCaseDto[] {
+    const start = (this.currentPage - 1) * this.pageSize;
+    return this.cases.slice(start, start + this.pageSize);
+  }
+
+  get pageNumbers(): number[] {
+    const total = this.totalPages;
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    // Show: 1 ... prev current next ... last
+    const pages: number[] = [1];
+    if (this.currentPage > 3) pages.push(-1); // ellipsis
+    for (let i = Math.max(2, this.currentPage - 1); i <= Math.min(total - 1, this.currentPage + 1); i++) {
+      pages.push(i);
+    }
+    if (this.currentPage < total - 2) pages.push(-1); // ellipsis
+    pages.push(total);
+    return pages;
+  }
+
+  goToPage(page: number): void {
+    if (page < 1 || page > this.totalPages) return;
+    this.currentPage = page;
+  }
+
   get activeFilterCount(): number {
     let n = 0;
-    if (this.filterSiteId) n++;
     if (this.filterCoeId) n++;
     if (this.filterOpportunity) n++;
     if (this.filterOutcome) n++;
@@ -842,7 +931,6 @@ export class CoeTrackerComponent implements OnInit {
 
   resetFilters(): void {
     this.search = '';
-    this.filterSiteId = '';
     this.filterCoeId = '';
     this.filterOpportunity = '';
     this.filterOutcome = '';
@@ -912,8 +1000,10 @@ export class CoeTrackerComponent implements OnInit {
 
   loadCases(): void {
     this.loading = true;
+    // Gunakan siteId dari navbar global selector
+    const globalSiteId = this.dashboardService.getSelectedSiteId();
     this.coeService.getCases({
-      siteId: this.filterSiteId || undefined,
+      siteId: globalSiteId || undefined,
       coeCenterId: this.filterCoeId || undefined,
       opportunityType: this.filterOpportunity || undefined,
       caseStatus: this.filterStatus || undefined,
@@ -922,6 +1012,7 @@ export class CoeTrackerComponent implements OnInit {
     }).subscribe({
       next: res => {
         this.cases = res;
+        this.currentPage = 1; // reset ke halaman 1 saat data berubah
         this.loading = false;
       },
       error: () => {
@@ -1147,3 +1238,4 @@ export class CoeTrackerComponent implements OnInit {
     XLSX.writeFile(wb, `AegisMed_CoE_Patient_Tracker_${this.todayStr()}.xlsx`);
   }
 }
+

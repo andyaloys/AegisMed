@@ -1,10 +1,13 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
 import { CoeService, CoeCenterDto, CoeDashboardDto, CoeOpportunityRow } from '../../core/services/coe.service';
 import { AuthService, UserProfile } from '../../core/services/auth.service';
 import { UserManagementService, HospitalSiteDto } from '../../core/services/user-management.service';
+import { DashboardService } from '../../core/services/dashboard.service';
 
 @Component({
   selector: 'app-coe-dashboard',
@@ -116,17 +119,7 @@ import { UserManagementService, HospitalSiteDto } from '../../core/services/user
         <!-- Filter Control Bar (Single Clean Row + Optional Advanced Drawer) -->
         <div class="hero-filter-bar no-print" style="justify-content: space-between;">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            @if (authService.isCorporate || authService.isAdmin) {
-              <div class="filter-chip">
-                <label class="chip-label">🏢 Rumah Sakit:</label>
-                <select [(ngModel)]="filterSiteId" (change)="loadDashboard()" class="chip-select">
-                  <option value="">Semua Rumah Sakit (Mayapada Group)</option>
-                  @for (s of sites; track s.id) {
-                    <option [value]="s.id">{{ s.name }} ({{ s.code }})</option>
-                  }
-                </select>
-              </div>
-            } @else if (currentUser) {
+            @if (!(authService.isCorporate || authService.isAdmin) && currentUser) {
               <div class="fixed-site-pill">
                 <span class="site-icon">🏥</span>
                 <span class="site-name">{{ currentUser.hospitalSiteName }}</span>
@@ -153,7 +146,7 @@ import { UserManagementService, HospitalSiteDto } from '../../core/services/user
               }
             </button>
 
-            @if (filterSiteId || filterCoeId || filterNavigator || filterStartDate || filterEndDate) {
+            @if (filterCoeId || filterNavigator || filterStartDate || filterEndDate) {
               <button type="button" class="btn-dash-action outline" style="padding:7px 12px; font-size:0.78rem; color:#fda4af; border-color:rgba(253,164,175,0.35);" (click)="resetFilters()">
                 ↺ Reset
               </button>
@@ -498,7 +491,8 @@ import { UserManagementService, HospitalSiteDto } from '../../core/services/user
     </div>
   `
 })
-export class CoeDashboardComponent implements OnInit {
+export class CoeDashboardComponent implements OnInit, OnDestroy {
+  private destroy$ = new Subject<void>();
   dashboard: CoeDashboardDto | null = null;
   centers: CoeCenterDto[] = [];
   sites: HospitalSiteDto[] = [];
@@ -517,12 +511,13 @@ export class CoeDashboardComponent implements OnInit {
   constructor(
     private coeService: CoeService,
     public authService: AuthService,
-    private userService: UserManagementService
+    private userService: UserManagementService,
+    private dashboardService: DashboardService
   ) {}
 
   ngOnInit(): void {
     this.currentUser = this.authService.currentUser;
-    this.authService.currentUser$.subscribe(u => this.currentUser = u);
+    this.authService.currentUser$.pipe(takeUntil(this.destroy$)).subscribe(u => this.currentUser = u);
 
     this.coeService.getCenters(false).subscribe({
       next: res => this.centers = res,
@@ -536,15 +531,24 @@ export class CoeDashboardComponent implements OnInit {
       });
     }
 
-    this.loadDashboard();
+    // Reload saat navbar site selector berubah
+    this.dashboardService.selectedSiteId$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.loadDashboard());
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   get selectedSiteName(): string {
     if (!this.authService.isCorporate && !this.authService.isAdmin) {
       return this.currentUser?.hospitalSiteName || 'Rumah Sakit';
     }
-    if (!this.filterSiteId) return 'Semua Rumah Sakit (Mayapada Group)';
-    return this.sites.find(s => s.id === this.filterSiteId)?.name || 'Semua Rumah Sakit';
+    const siteId = this.dashboardService.getSelectedSiteId();
+    if (!siteId) return 'Semua Rumah Sakit (Mayapada Group)';
+    return this.sites.find(s => s.id === siteId)?.name || 'Semua Rumah Sakit';
   }
 
   get selectedCoeName(): string {
@@ -609,8 +613,10 @@ export class CoeDashboardComponent implements OnInit {
 
   loadDashboard(): void {
     this.loading = true;
+    // Gunakan siteId dari navbar global selector
+    const globalSiteId = this.dashboardService.getSelectedSiteId();
     this.coeService.getDashboard({
-      siteId: this.filterSiteId || undefined,
+      siteId: globalSiteId || undefined,
       coeCenterId: this.filterCoeId || undefined,
       navigator: this.filterNavigator || undefined,
       startDate: this.filterStartDate || undefined,
@@ -627,7 +633,6 @@ export class CoeDashboardComponent implements OnInit {
   }
 
   resetFilters(): void {
-    this.filterSiteId = '';
     this.filterCoeId = '';
     this.filterNavigator = '';
     this.filterStartDate = '';
