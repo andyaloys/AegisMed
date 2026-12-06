@@ -71,6 +71,10 @@ import { DashboardService } from '../../core/services/dashboard.service';
             <span class="meta-val">{{ selectedCoeName }}</span>
           </div>
           <div class="meta-item">
+            <span class="meta-label">Periode Data:</span>
+            <span class="meta-val">{{ periodLabel }}</span>
+          </div>
+          <div class="meta-item">
             <span class="meta-label">Tanggal Cetak:</span>
             <span class="meta-val">{{ printDate }}</span>
           </div>
@@ -135,18 +139,40 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 }
               </select>
             </div>
+
+            <div class="filter-chip">
+              <label class="chip-label">📅 Dari:</label>
+              <input type="date" [(ngModel)]="filterStartDate" (change)="loadDashboard()" class="chip-input-date" />
+            </div>
+
+            <div class="filter-chip">
+              <label class="chip-label">📅 Sampai:</label>
+              <input type="date" [(ngModel)]="filterEndDate" (change)="loadDashboard()" class="chip-input-date" />
+            </div>
           </div>
 
-          <div style="display:flex; align-items:center; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            @if (!isDefaultCurrentMonth) {
+              <button type="button" class="btn-dash-action outline" style="padding:7px 12px; font-size:0.78rem;" (click)="applyCurrentMonth()" title="Kembalikan ke tanggal 1 s/d hari ini">
+                Bulan Ini
+              </button>
+            }
+
+            @if (filterStartDate || filterEndDate) {
+              <button type="button" class="btn-dash-action outline" style="padding:7px 12px; font-size:0.78rem;" (click)="clearDates()" title="Tampilkan data semua tanggal">
+                Semua Periode
+              </button>
+            }
+
             <button type="button" class="btn-dash-action outline" style="padding:7px 13px; font-size:0.8rem;" (click)="showMoreFilters = !showMoreFilters">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-              <span>Filter Periode &amp; Navigator</span>
+              <span>Navigator</span>
               @if (extraFilterCount > 0) {
                 <span style="background:#38bdf8; color:#0f172a; border-radius:999px; padding:0 6px; font-size:0.7rem; font-weight:800;">{{ extraFilterCount }}</span>
               }
             </button>
 
-            @if (filterCoeId || filterNavigator || filterStartDate || filterEndDate) {
+            @if (filterCoeId || filterNavigator || !isDefaultCurrentMonth) {
               <button type="button" class="btn-dash-action outline" style="padding:7px 12px; font-size:0.78rem; color:#fda4af; border-color:rgba(253,164,175,0.35);" (click)="resetFilters()">
                 ↺ Reset
               </button>
@@ -164,16 +190,6 @@ import { DashboardService } from '../../core/services/dashboard.service';
                   <option [value]="nav">{{ nav }}</option>
                 }
               </select>
-            </div>
-
-            <div class="filter-chip">
-              <label class="chip-label">📅 Dari Tanggal:</label>
-              <input type="date" [(ngModel)]="filterStartDate" (change)="loadDashboard()" class="chip-input-date" />
-            </div>
-
-            <div class="filter-chip">
-              <label class="chip-label">📅 Sampai Tanggal:</label>
-              <input type="date" [(ngModel)]="filterEndDate" (change)="loadDashboard()" class="chip-input-date" />
             </div>
           </div>
         }
@@ -516,6 +532,10 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    const def = this.coeService.getCurrentMonthDateRange();
+    this.filterStartDate = def.startDate;
+    this.filterEndDate = def.endDate;
+
     this.currentUser = this.authService.currentUser;
     this.authService.currentUser$.pipe(takeUntil(this.destroy$)).subscribe(u => this.currentUser = u);
 
@@ -557,11 +577,29 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
   }
 
   get extraFilterCount(): number {
-    let n = 0;
-    if (this.filterNavigator) n++;
-    if (this.filterStartDate) n++;
-    if (this.filterEndDate) n++;
-    return n;
+    return this.filterNavigator ? 1 : 0;
+  }
+
+  get periodLabel(): string {
+    return this.coeService.formatPeriodLabel(this.filterStartDate, this.filterEndDate);
+  }
+
+  get isDefaultCurrentMonth(): boolean {
+    const def = this.coeService.getCurrentMonthDateRange();
+    return this.filterStartDate === def.startDate && this.filterEndDate === def.endDate;
+  }
+
+  applyCurrentMonth(): void {
+    const def = this.coeService.getCurrentMonthDateRange();
+    this.filterStartDate = def.startDate;
+    this.filterEndDate = def.endDate;
+    this.loadDashboard();
+  }
+
+  clearDates(): void {
+    this.filterStartDate = '';
+    this.filterEndDate = '';
+    this.loadDashboard();
   }
 
   get filteredOpportunities(): CoeOpportunityRow[] {
@@ -633,10 +671,11 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
   }
 
   resetFilters(): void {
+    const def = this.coeService.getCurrentMonthDateRange();
     this.filterCoeId = '';
     this.filterNavigator = '';
-    this.filterStartDate = '';
-    this.filterEndDate = '';
+    this.filterStartDate = def.startDate;
+    this.filterEndDate = def.endDate;
     this.loadDashboard();
   }
 }

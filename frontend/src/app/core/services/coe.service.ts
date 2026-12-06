@@ -164,6 +164,41 @@ export class CoeService {
 
   constructor(private http: HttpClient) {}
 
+  /** Format a Date in browser local timezone as YYYY-MM-DD (avoids UTC day-shift before 07:00 WIB). */
+  formatLocalDate(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  /** Default CoE reporting window: 1st of current month through today (local time). */
+  getCurrentMonthDateRange(): { startDate: string; endDate: string } {
+    const now = new Date();
+    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+    return {
+      startDate: this.formatLocalDate(firstDay),
+      endDate: this.formatLocalDate(now)
+    };
+  }
+
+  /** Human-readable Indonesian date range label for UI & PDF headers. */
+  formatPeriodLabel(startDate?: string, endDate?: string): string {
+    const fmt = (iso: string) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      if (!y || !m || !d) return iso;
+      return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+    };
+    if (startDate && endDate) return `${fmt(startDate)} – ${fmt(endDate)}`;
+    if (startDate) return `Mulai ${fmt(startDate)}`;
+    if (endDate) return `s/d ${fmt(endDate)}`;
+    return 'Semua Periode';
+  }
+
   private getApiUrl(endpoint: string): string {
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     const baseUrl = isLocal ? 'http://localhost:5000/api' : '/api';

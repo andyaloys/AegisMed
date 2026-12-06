@@ -215,6 +215,82 @@ import { DashboardService } from '../../core/services/dashboard.service';
       width: 100%;
     }
     .drawer-field select:focus { border-color: #0284c7; background: #ffffff; }
+    .date-period-bar {
+      margin-top: 0.65rem;
+      padding-top: 0.65rem;
+      border-top: 1px solid var(--border-color, #f1f5f9);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .date-period-inputs {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .period-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-secondary, #475569);
+      margin-right: 0.25rem;
+    }
+    .date-inline-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--bg-main, #f8fafc);
+      border: 1px solid var(--border-color, #cbd5e1);
+      border-radius: 0.45rem;
+      padding: 0 0.55rem;
+      height: 34px;
+      font-size: 0.78rem;
+      color: var(--text-secondary, #64748b);
+    }
+    .date-inline-field input[type="date"] {
+      border: none;
+      background: transparent;
+      outline: none;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-primary, #0f172a);
+    }
+    .date-sep { font-size: 0.78rem; color: #94a3b8; font-weight: 600; }
+    .date-period-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .period-active-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #0369a1;
+      background: #e0f2fe;
+      border: 1px solid #bae6fd;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+    }
+    .period-quick-btn {
+      height: 30px;
+      padding: 0 0.7rem;
+      border-radius: 0.4rem;
+      border: 1px solid var(--border-color, #cbd5e1);
+      background: var(--bg-card, #ffffff);
+      color: var(--text-secondary, #334155);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .period-quick-btn:hover { border-color: #0284c7; color: #0284c7; }
+    .period-quick-btn.active {
+      background: #0284c7;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
     @media (max-width: 900px) {
       .form-grid-3, .center-inline-card { grid-template-columns: 1fr; }
       .search-field-wrap { max-width: none; }
@@ -254,7 +330,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
           <div class="kpi-details">
             <span class="kpi-label">Total Episode Kasus</span>
             <span class="kpi-value">{{ cases.length }}</span>
-            <span class="kpi-hint">Sesuai filter aktif</span>
+            <span class="kpi-hint">{{ periodLabel }}</span>
           </div>
         </div>
 
@@ -324,12 +400,38 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 }
               </button>
 
-              @if (activeFilterCount > 0 || search) {
+              @if (activeFilterCount > 0 || search || !isDefaultCurrentMonth) {
                 <button type="button" class="btn-reset-text" (click)="resetFilters()">Reset</button>
               }
             </div>
           }
         </div>
+
+        @if (activeTab === 'cases') {
+          <div class="date-period-bar">
+            <div class="date-period-inputs">
+              <span class="period-title">📅 Periode Tanggal:</span>
+              <label class="date-inline-field">
+                <span>Dari</span>
+                <input type="date" [(ngModel)]="filterStartDate" (change)="loadCases()" />
+              </label>
+              <span class="date-sep">s/d</span>
+              <label class="date-inline-field">
+                <span>Sampai</span>
+                <input type="date" [(ngModel)]="filterEndDate" (change)="loadCases()" />
+              </label>
+            </div>
+            <div class="date-period-actions">
+              <span class="period-active-badge">{{ periodLabel }}</span>
+              <button type="button" class="period-quick-btn" [class.active]="isDefaultCurrentMonth" (click)="applyCurrentMonth()">
+                Bulan Ini
+              </button>
+              <button type="button" class="period-quick-btn" [class.active]="!filterStartDate && !filterEndDate" (click)="clearDates()">
+                Semua Periode
+              </button>
+            </div>
+          </div>
+        }
 
         @if (activeTab === 'cases' && showFilters) {
           <div class="filter-drawer-grid">
@@ -835,6 +937,8 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   filterOpportunity = '';
   filterStatus = '';
   filterOutcome = '';
+  filterStartDate = '';
+  filterEndDate = '';
 
   caseModalOpen = false;
   editingCaseId: string | null = null;
@@ -852,6 +956,10 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    const def = this.coeService.getCurrentMonthDateRange();
+    this.filterStartDate = def.startDate;
+    this.filterEndDate = def.endDate;
+
     this.loadCenters();
     if (this.authService.canManageCoeCenters) {
       this.loadAllCenters();
@@ -929,12 +1037,37 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
     this.searchTimer = setTimeout(() => this.loadCases(), 300);
   }
 
+  get periodLabel(): string {
+    return this.coeService.formatPeriodLabel(this.filterStartDate, this.filterEndDate);
+  }
+
+  get isDefaultCurrentMonth(): boolean {
+    const def = this.coeService.getCurrentMonthDateRange();
+    return this.filterStartDate === def.startDate && this.filterEndDate === def.endDate;
+  }
+
+  applyCurrentMonth(): void {
+    const def = this.coeService.getCurrentMonthDateRange();
+    this.filterStartDate = def.startDate;
+    this.filterEndDate = def.endDate;
+    this.loadCases();
+  }
+
+  clearDates(): void {
+    this.filterStartDate = '';
+    this.filterEndDate = '';
+    this.loadCases();
+  }
+
   resetFilters(): void {
+    const def = this.coeService.getCurrentMonthDateRange();
     this.search = '';
     this.filterCoeId = '';
     this.filterOpportunity = '';
     this.filterOutcome = '';
     this.filterStatus = '';
+    this.filterStartDate = def.startDate;
+    this.filterEndDate = def.endDate;
     this.loadCases();
   }
 
@@ -1008,6 +1141,8 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
       opportunityType: this.filterOpportunity || undefined,
       caseStatus: this.filterStatus || undefined,
       outcome: this.filterOutcome || undefined,
+      startDate: this.filterStartDate || undefined,
+      endDate: this.filterEndDate || undefined,
       search: this.search || undefined
     }).subscribe({
       next: res => {
@@ -1022,7 +1157,7 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   }
 
   todayStr(): string {
-    return new Date().toISOString().substring(0, 10);
+    return this.coeService.formatLocalDate(new Date());
   }
 
   openCreateModal(): void {
