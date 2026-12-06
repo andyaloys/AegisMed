@@ -8263,3 +8263,80 @@ circle.progress-rose,
     font-size: 1.1rem !important;
   }
 }
+
+/* ==========================================================================
+   MOBILE FIX — Sidebar out of flow, prevent zoom-out
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  /* Force sidebar completely out of normal flow */
+  .sidebar-container {
+    position: fixed !important;
+    top: 0 !important;
+    left: -260px !important;
+    width: 260px !important;
+    min-width: 0 !important;
+    height: 100vh !important;
+    z-index: 500 !important;
+    transition: left 0.3s ease !important;
+  }
+
+  .sidebar-container.mobile-open {
+    left: 0 !important;
+  }
+
+  /* Main content takes full width */
+  .layout-body-wrapper {
+    flex-direction: column !important;
+  }
+
+  .main-content {
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: hidden !important;
+    padding: 12px 12px !important;
+  }
+
+  /* Navbar — compact on mobile */
+  .top-primary-navbar {
+    padding: 0 12px !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+
+  /* Hide verbose navbar items on mobile */
+  .nav-site-selector {
+    max-width: 140px !important;
+  }
+  .nav-site-selector .site-name {
+    max-width: 100px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  /* Live badge — hide label on tiny screens */
+  .live-text { display: none !important; }
+
+  /* Prevent any element from being wider than viewport */
+  * { max-width: 100vw; }
+  img, video, table { max-width: 100% !important; }
+
+  /* Allow tables to scroll horizontally without breaking layout */
+  .table-card { overflow-x: auto !important; }
+  .table-responsive { overflow-x: auto !important; min-width: 0 !important; }
+
+  /* nsi-container padding */
+  .nsi-container {
+    padding: 10px !important;
+  }
+
+  /* Banner */
+  .nsi-header-banner, .dash-hero-banner {
+    padding: 14px 12px !important;
+    border-radius: 10px !important;
+  }
+
+  .banner-title { font-size: 1rem !important; }
+  .hero-main-title { font-size: 1.1rem !important; line-height: 1.3 !important; }
+}
