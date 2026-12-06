@@ -4060,6 +4060,7 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   text-align: center;
   color: #ffffff;
+  position: relative;
 }
 
 .drawer-avatar-wrapper {
@@ -4371,6 +4372,91 @@ h1, h2, h3, h4, h5, h6 {
   flex-shrink: 0;
 }
 .modal-close-btn:hover { background: #f1f5f9; color: #0f172a; }
+
+/* Profile drawer close button — pojok kanan atas header */
+.drawer-close-btn {
+  position: absolute;
+  top: 12px; right: 12px;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.1);
+  color: #ffffff;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s;
+}
+.drawer-close-btn:hover { background: rgba(255,255,255,0.25); }
+
+/* Theme Toggle Buttons */
+.theme-options-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+.theme-option-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border-radius: 10px;
+  border: 2px solid var(--border-color, #e2e8f0);
+  background: var(--bg-main, #f8fafc);
+  cursor: pointer;
+  transition: all 0.2s;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #334155);
+}
+.theme-option-box:hover { border-color: #0284c7; background: #f0f9ff; }
+.theme-option-box.active { border-color: #0284c7; background: #eff6ff; color: #0284c7; }
+.theme-swatch {
+  width: 100%;
+  height: 36px;
+  border-radius: 6px;
+  border: 1px solid rgba(0,0,0,0.08);
+}
+.theme-swatch.light {
+  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%);
+}
+.theme-swatch.dark {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
+}
+
+[data-theme="dark"] .theme-option-box {
+  background: #1e293b;
+  border-color: #334155;
+  color: #94a3b8;
+}
+[data-theme="dark"] .theme-option-box.active {
+  border-color: #38bdf8;
+  background: #0c2340;
+  color: #38bdf8;
+}
+
+/* Change password form inputs */
+.cpwd-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.cpwd-input:focus { border-color: #0284c7; box-shadow: 0 0 0 3px rgba(2,132,199,0.12); }
+.cpwd-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 6px;
+}
 
 /* ==========================================================================
    MODERN CLINICAL INDICATOR & UGD CASES PAGE STYLING
