@@ -8340,3 +8340,15 @@ circle.progress-rose,
   .banner-title { font-size: 1rem !important; }
   .hero-main-title { font-size: 1.1rem !important; line-height: 1.3 !important; }
 }
+
+/* Sidebar slide-in ketika mobile-open */
+@media (max-width: 768px) {
+  .sidebar-container.mobile-open {
+    left: 0 !important;
+  }
+  /* Close menu when link clicked on mobile */
+  .sidebar-container .nav-link,
+  .sidebar-container .nav-sub-link {
+    cursor: pointer;
+  }
+}

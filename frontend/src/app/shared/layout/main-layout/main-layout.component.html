@@ -72,8 +72,12 @@
   </header>
 
   <div class="layout-body-wrapper">
+    <!-- Mobile overlay backdrop -->
+    @if (mobileMenuOpen) {
+      <div style="position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:499;" (click)="mobileMenuOpen=false"></div>
+    }
     <!-- 2. Left Sidebar — Module Accordion Driven by User Group -->
-    <aside class="sidebar-container">
+    <aside class="sidebar-container" [class.mobile-open]="mobileMenuOpen">
       <nav class="sidebar-nav">
 
         <!-- Dashboard Overview (Admin / Quality) -->

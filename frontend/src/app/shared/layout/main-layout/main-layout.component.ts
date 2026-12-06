@@ -83,7 +83,11 @@ export class MainLayoutComponent implements OnInit {
     this.syncExpandedModuleWithUrl(this.router.url);
     this.router.events
       .pipe(filter(ev => ev instanceof NavigationEnd))
-      .subscribe((ev: any) => this.syncExpandedModuleWithUrl(ev.urlAfterRedirects || ev.url));
+      .subscribe((ev: any) => {
+        this.syncExpandedModuleWithUrl(ev.urlAfterRedirects || ev.url);
+        // Tutup sidebar mobile saat navigasi
+        if (window.innerWidth <= 768) this.mobileMenuOpen = false;
+      });
 
     if (this.authService.isCorporate || this.authService.isAdmin) {
       this.userService.getSites().subscribe({
@@ -174,7 +178,11 @@ export class MainLayoutComponent implements OnInit {
   }
 
   toggleSidebar(): void {
-    this.sidebarCollapsed = !this.sidebarCollapsed;
+    if (window.innerWidth <= 768) {
+      this.mobileMenuOpen = !this.mobileMenuOpen;
+    } else {
+      this.sidebarCollapsed = !this.sidebarCollapsed;
+    }
   }
 
   toggleCategory(cat: string): void {
