@@ -353,6 +353,10 @@ import { UserManagementService, HospitalSiteDto } from '../../core/services/user
               </div>
 
               <div class="kpi-approval-mini-list" style="gap:10px;">
+                <!-- Section label: Outcome -->
+                <div style="padding:4px 14px 2px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#64748b; border-bottom:1px solid #f1f5f9;">
+                  OUTCOME KASUS (total: {{ dashboard.outcomeSnapshot.converted + dashboard.outcomeSnapshot.recovered + dashboard.outcomeSnapshot.pending + dashboard.outcomeSnapshot.notConverted }})
+                </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">✓ Converted (Berhasil Konversi Layanan)</span>
                   <span class="appr-pill green">{{ dashboard.outcomeSnapshot.converted }} kasus</span>
@@ -368,6 +372,10 @@ import { UserManagementService, HospitalSiteDto } from '../../core/services/user
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">✗ Not Converted (Tidak Konversi)</span>
                   <span class="appr-pill" style="background:#fee2e2; color:#e11d48;">{{ dashboard.outcomeSnapshot.notConverted }} kasus</span>
+                </div>
+                <!-- Section label: Appointments (metrik terpisah) -->
+                <div style="padding:4px 14px 2px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#64748b; border-bottom:1px solid #f1f5f9; margin-top:4px;">
+                  KEHADIRAN JANJI TEMU (metrik terpisah dari outcome)
                 </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">📅 Appointments Attended (Hadir Sesuai Jadwal)</span>

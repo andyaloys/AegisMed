@@ -821,6 +821,10 @@ export class CoeTrackerComponent implements OnInit {
     return this.cases.filter(c => c.isFollowUpOverdue).length;
   }
 
+  get mainCaseCount(): number {
+    return this.cases.filter(c => !c.isFollowUpRecord).length;
+  }
+
   get activeFilterCount(): number {
     let n = 0;
     if (this.filterSiteId) n++;

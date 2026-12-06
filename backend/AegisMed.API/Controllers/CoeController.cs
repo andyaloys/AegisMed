@@ -805,8 +805,7 @@ public class CoeController : ControllerBase
         var query = _context.CoePatientCases
             .Include(c => c.HospitalSite)
             .Include(c => c.CoeCenter)
-            .Where(c => c.ParentCaseId == null)  // hanya kasus utama
-            .AsQueryable();
+            .AsQueryable();  // semua kunjungan dihitung, termasuk follow-up
 
         if (!IsCorporateCoe())
         {
@@ -826,10 +825,10 @@ public class CoeController : ControllerBase
         var cases = await query.ToListAsync();
         var today = DateTime.UtcNow.Date;
 
-        // 1. Headline KPIs (matching Excel Dashboard logic)
+        // Semua kunjungan diperlakukan sama — tidak ada pembedaan follow-up vs kasus utama
         int totalCases = cases.Count;
 
-        // Conversion Rate*: ONLY the 5 conversion opportunity types, excluding Outcome == "Pending"
+        // Conversion Rate: dari 5 tipe konversi, exclude Outcome == "Pending"
         var conversionCases = cases.Where(c => ConversionTypes.Contains(c.OpportunityType)).ToList();
         int conversionDecided = conversionCases.Count(c => !c.Outcome.Equals("Pending", StringComparison.OrdinalIgnoreCase));
         int conversionSuccess = conversionCases.Count(c => c.Outcome.Equals("Converted", StringComparison.OrdinalIgnoreCase));
@@ -837,7 +836,7 @@ public class CoeController : ControllerBase
             ? Math.Round((double)conversionSuccess * 100.0 / conversionDecided, 1)
             : 0.0;
 
-        // Leakage Recoveries: Recovered count across recovery types (plus recovery rate)
+        // Leakage Recoveries
         var recoveryCases = cases.Where(c => RecoveryTypes.Contains(c.OpportunityType)).ToList();
         int leakageRecoveries = recoveryCases.Count(c => c.Outcome.Equals("Recovered", StringComparison.OrdinalIgnoreCase));
         int recoveryDecided = recoveryCases.Count(c => !c.Outcome.Equals("Pending", StringComparison.OrdinalIgnoreCase));
@@ -854,7 +853,7 @@ public class CoeController : ControllerBase
             c.NextFollowUpDate.HasValue &&
             c.NextFollowUpDate.Value.Date < today);
 
-        // 2. Performance by Opportunity Type (9 rows in exact Excel order)
+        // 2. Performance by Opportunity Type (9 rows)
         var opportunityPerformance = OpportunityTypes.Select(opp =>
         {
             var matched = cases.Where(c => c.OpportunityType.Equals(opp, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -902,7 +901,7 @@ public class CoeController : ControllerBase
             };
         }).ToList();
 
-        // 3. Case Outcome Snapshot (exact Excel snapshot rows)
+        // 3. Case Outcome Snapshot
         var outcomeSnapshot = new
         {
             Converted = cases.Count(c => c.Outcome.Equals("Converted", StringComparison.OrdinalIgnoreCase)),
@@ -936,7 +935,7 @@ public class CoeController : ControllerBase
             .OrderByDescending(x => x.TotalCases)
             .ToList();
 
-        // 5. Breakdown by Hospital Site (useful for Head Group & Admin)
+        // 5. Breakdown by Hospital Site
         var siteBreakdown = cases
             .GroupBy(c => new { c.HospitalSiteId, Name = c.HospitalSite?.Name ?? "Unknown", Code = c.HospitalSite?.Code ?? "" })
             .Select(g =>
