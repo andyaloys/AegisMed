@@ -129,6 +129,38 @@ public class AuthController : ControllerBase
         return Ok(MapToProfileDto(user));
     }
 
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
+            return Unauthorized();
+
+        if (string.IsNullOrWhiteSpace(dto.CurrentPassword) || string.IsNullOrWhiteSpace(dto.NewPassword))
+            return BadRequest(new { message = "Password lama dan password baru wajib diisi." });
+
+        if (dto.NewPassword.Length < 6)
+            return BadRequest(new { message = "Password baru minimal 6 karakter." });
+
+        var user = await _context.AppUsers.FindAsync(userId);
+        if (user == null || !user.IsActive) return Unauthorized();
+
+        if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+            return BadRequest(new { message = "Password lama tidak sesuai." });
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        await _context.SaveChangesAsync();
+
+        return Ok(new { message = "Password berhasil diubah. Silakan login ulang." });
+    }
+
+    public class ChangePasswordDto
+    {
+        public string CurrentPassword { get; set; } = string.Empty;
+        public string NewPassword { get; set; } = string.Empty;
+    }
+
     private string GenerateJwtToken(AppUser user)
     {
         var jwtKey = _configuration["Jwt:Key"] ?? "AegisMedNursQISecretKeyForJwtTokenAuth2026_SecureLongKey!";

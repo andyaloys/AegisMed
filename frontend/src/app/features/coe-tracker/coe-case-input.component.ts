@@ -353,8 +353,13 @@ import { NotificationService } from '../../core/services/notification.service';
                   <div class="auditor-icon">👤</div>
                   <div class="auditor-info">
                     <span class="auditor-label">Petugas Penginput / Editor:</span>
-                    <strong class="auditor-name">{{ currentUser?.fullName || 'Pengguna' }}</strong>
-                    <span class="auditor-role">{{ currentUser?.roleDisplayName || 'Staff CoE' }}</span>
+                    @if (isEditMode && existingCreatedByName) {
+                      <strong class="auditor-name">{{ existingCreatedByName }}</strong>
+                      <span class="auditor-role">Patient Navigator / CoE Staff</span>
+                    } @else {
+                      <strong class="auditor-name">{{ currentUser?.fullName || 'Pengguna' }}</strong>
+                      <span class="auditor-role">{{ currentUser?.roleDisplayName || 'Staff CoE' }}</span>
+                    }
                   </div>
                 </div>
 
@@ -377,6 +382,7 @@ export class CoeCaseInputComponent implements OnInit {
   caseId: string | null = null;
   existingCaseCode = '';
   lastAuditInfo = '';
+  existingCreatedByName = '';  // nama navigator yang benar-benar menginput kasus
 
   loading = true;
   submitting = false;
@@ -497,6 +503,7 @@ export class CoeCaseInputComponent implements OnInit {
         this.lastAuditInfo = c.updatedByName
           ? `Terakhir diperbarui oleh ${c.updatedByName}`
           : `Diinput pertama kali oleh ${c.createdByName}`;
+        this.existingCreatedByName = c.updatedByName || c.createdByName || '';
         this.loading = false;
       },
       error: err => {

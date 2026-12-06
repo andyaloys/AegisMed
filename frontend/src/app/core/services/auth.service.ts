@@ -152,4 +152,8 @@ export class AuthService {
       this.router.navigate(['/login']);
     }
   }
+
+  changePassword(currentPassword: string, newPassword: string): Observable<any> {
+    return this.http.post(this.getApiUrl('auth/change-password'), { currentPassword, newPassword });
+  }
 }

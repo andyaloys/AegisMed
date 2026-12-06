@@ -50,6 +50,12 @@ export class MainLayoutComponent implements OnInit {
   // Profile Drawer
   profileDrawerOpen = false;
 
+  // Change Password Modal
+  changePwdModalOpen = false;
+  changePwdSaving = false;
+  changePwdError = '';
+  changePwdForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
+
   constructor(
     private dashboardService: DashboardService,
     public authService: AuthService,
@@ -181,6 +187,38 @@ export class MainLayoutComponent implements OnInit {
 
   closeProfileDrawer(): void {
     this.profileDrawerOpen = false;
+  }
+
+  openChangePasswordModal(): void {
+    this.changePwdForm = { currentPassword: '', newPassword: '', confirmPassword: '' };
+    this.changePwdError = '';
+    this.changePwdModalOpen = true;
+  }
+
+  submitChangePassword(): void {
+    this.changePwdError = '';
+    if (!this.changePwdForm.currentPassword || !this.changePwdForm.newPassword) {
+      this.changePwdError = 'Semua field wajib diisi.'; return;
+    }
+    if (this.changePwdForm.newPassword.length < 6) {
+      this.changePwdError = 'Password baru minimal 6 karakter.'; return;
+    }
+    if (this.changePwdForm.newPassword !== this.changePwdForm.confirmPassword) {
+      this.changePwdError = 'Konfirmasi password tidak cocok.'; return;
+    }
+    this.changePwdSaving = true;
+    this.authService.changePassword(this.changePwdForm.currentPassword, this.changePwdForm.newPassword).subscribe({
+      next: () => {
+        this.changePwdSaving = false;
+        this.changePwdModalOpen = false;
+        alert('Password berhasil diubah. Silakan login ulang.');
+        this.authService.logout();
+      },
+      error: err => {
+        this.changePwdSaving = false;
+        this.changePwdError = err.error?.message || 'Gagal mengubah password.';
+      }
+    });
   }
 
   setSidebarMode(collapsed: boolean): void {
