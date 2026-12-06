@@ -872,11 +872,11 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   }
 
   get successCount(): number {
-    return this.cases.filter(c => !c.isFollowUpRecord && (c.outcome === 'Converted' || c.outcome === 'Recovered')).length;
+    return this.cases.filter(c => c.outcome === 'Converted' || c.outcome === 'Recovered').length;
   }
 
   get openCount(): number {
-    return this.cases.filter(c => !c.isFollowUpRecord && c.caseStatus !== 'Closed').length;
+    return this.cases.filter(c => c.caseStatus !== 'Closed').length;
   }
 
   get overdueCount(): number {

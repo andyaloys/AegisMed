@@ -4313,6 +4313,65 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: 0 6px 16px rgba(220, 38, 38, 0.35);
 }
 
+.drawer-change-pwd-btn {
+  width: 100%;
+  background-color: transparent;
+  color: var(--text-secondary, #334155);
+  border: 1px solid var(--border-color, #e2e8f0);
+  padding: 9px;
+  border-radius: 10px;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  margin-bottom: 8px;
+}
+
+.drawer-change-pwd-btn:hover {
+  background-color: var(--bg-main, #f8fafc);
+  border-color: #0284c7;
+  color: #0284c7;
+}
+
+/* Profile drawer badges */
+.drawer-badge-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.drawer-org-badge,
+.drawer-role-badge,
+.drawer-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.drawer-org-badge { background: #dbeafe; color: #1d4ed8; }
+.drawer-role-badge { background: #dcfce7; color: #15803d; }
+.drawer-scope-badge { background: #f3e8ff; color: #7c3aed; }
+
+/* Modal close button in main-layout */
+.modal-close-btn {
+  width: 30px; height: 30px;
+  border-radius: 6px; border: 1px solid #e2e8f0;
+  background: #f8fafc; color: #64748b;
+  font-size: 18px; line-height: 1;
+  cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.modal-close-btn:hover { background: #f1f5f9; color: #0f172a; }
+
 /* ==========================================================================
    MODERN CLINICAL INDICATOR & UGD CASES PAGE STYLING
    ========================================================================== */
