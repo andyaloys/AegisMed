@@ -64,10 +64,11 @@ builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer
 
 builder.Services.AddAuthorization();
 
-// Trust reverse-proxy forwarded IP and HTTPS protocol headers (Caddy -> Nginx -> Kestrel)
+// Trust reverse-proxy forwarded IP and HTTPS protocol headers (Caddy -> Nginx -> Kestrel = 2 hops)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
     options.KnownNetworks.Clear();
     options.KnownProxies.Clear();
 });
