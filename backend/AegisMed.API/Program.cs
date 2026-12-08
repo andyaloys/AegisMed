@@ -1,7 +1,9 @@
 using AegisMed.Core.Interfaces;
 using AegisMed.Infrastructure.Data;
 using AegisMed.Infrastructure.Services;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
@@ -61,6 +63,20 @@ builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer
 
 builder.Services.AddAuthorization();
 
+// Rate limiting — login endpoint: max 5 attempts per IP per minute
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddSlidingWindowLimiter("LoginPolicy", opt =>
+    {
+        opt.PermitLimit = 5;
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.SegmentsPerWindow = 6;
+        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        opt.QueueLimit = 0;
+    });
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
+
 var app = builder.Build();
 
 // Auto-migrate / auto-create database on startup
@@ -93,6 +109,8 @@ app.UseCors("AllowFrontend");
 
 // HTTPS redirect aktif di semua environment
 app.UseHttpsRedirection();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
