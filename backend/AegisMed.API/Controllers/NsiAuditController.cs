@@ -1,3 +1,4 @@
+using AegisMed.API.Security;
 using AegisMed.Core.Entities;
 using AegisMed.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -50,6 +51,8 @@ public class NsiAuditController : ControllerBase
     [HttpGet("categories")]
     public async Task<IActionResult> GetCategories()
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var categories = await _context.NsiIndicatorCategories
             .OrderBy(c => c.SortOrder)
             .Include(c => c.Indicators.Where(i => i.IsActive).OrderBy(i => i.SortOrder))
@@ -79,6 +82,8 @@ public class NsiAuditController : ControllerBase
     [HttpGet("indicators")]
     public async Task<IActionResult> GetIndicators([FromQuery] string? auditType)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var query = _context.NsiIndicators
             .Include(i => i.Category)
             .Where(i => i.IsActive);
@@ -110,6 +115,8 @@ public class NsiAuditController : ControllerBase
     [HttpGet("indicators/{id}")]
     public async Task<IActionResult> GetIndicatorById(Guid id)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var ind = await _context.NsiIndicators
             .Include(i => i.Category)
             .FirstOrDefaultAsync(i => i.Id == id);
@@ -140,6 +147,9 @@ public class NsiAuditController : ControllerBase
         [FromQuery] string? month,
         [FromQuery] AuditStatus? status)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+        siteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, siteId);
+
         var query = _context.NsiAuditSubmissions
             .Include(s => s.HospitalUnit)
                 .ThenInclude(u => u!.HospitalSite)
@@ -260,6 +270,8 @@ public class NsiAuditController : ControllerBase
     [HttpGet("submissions/{id}")]
     public async Task<IActionResult> GetSubmissionById(Guid id)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var s = await _context.NsiAuditSubmissions
             .Include(x => x.HospitalUnit)
                 .ThenInclude(u => u!.HospitalSite)
@@ -270,6 +282,7 @@ public class NsiAuditController : ControllerBase
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (s == null) return NotFound(new { message = "Data audit tidak ditemukan" });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, s.HospitalUnit?.HospitalSiteId)) return Forbid();
 
         var history = await _context.ApprovalHistories
             .Include(h => h.ActionBy)
@@ -335,8 +348,18 @@ public class NsiAuditController : ControllerBase
     [HttpPost("submissions")]
     public async Task<IActionResult> CreateSubmission([FromBody] CreateAuditSubmissionDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         if (dto.Items == null || dto.Items.Count == 0)
             return BadRequest(new { message = "Harap sertakan minimal satu item observasi audit." });
+
+        var unit = await _context.HospitalUnits.FindAsync(dto.HospitalUnitId);
+        if (unit == null)
+            return BadRequest(new { message = "Unit rumah sakit tidak valid." });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, unit.HospitalSiteId))
+            return Forbid();
+
+        var actorId = JwtClaimsHelper.GetUserId(User) ?? dto.SubmittedById;
 
         int numerator = dto.Items.Count(i => i.IsCompliant);
         int denominator = dto.Items.Count;
@@ -350,7 +373,7 @@ public class NsiAuditController : ControllerBase
             SubmissionMonth = string.IsNullOrWhiteSpace(dto.SubmissionMonth) ? DateTime.UtcNow.ToString("yyyy-MM") : dto.SubmissionMonth,
             AuditDate = dto.AuditDate == default ? DateTime.UtcNow.Date : dto.AuditDate.Date,
             Status = AuditStatus.Submitted,
-            SubmittedById = dto.SubmittedById,
+            SubmittedById = actorId,
             SubmittedDate = DateTime.UtcNow,
             CreatedDate = DateTime.UtcNow,
             Denominator = denominator,
@@ -384,7 +407,7 @@ public class NsiAuditController : ControllerBase
             EntityId = submission.Id,
             FromStatus = AuditStatus.Draft.ToString(),
             ToStatus = AuditStatus.Submitted.ToString(),
-            ActionById = dto.SubmittedById,
+            ActionById = actorId,
             ActionDate = DateTime.UtcNow,
             Notes = dto.Notes ?? "Audit diajukan oleh PIC Unit"
         });
@@ -398,14 +421,24 @@ public class NsiAuditController : ControllerBase
     [HttpPut("submissions/{id}")]
     public async Task<IActionResult> UpdateSubmission(Guid id, [FromBody] CreateAuditSubmissionDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var submission = await _context.NsiAuditSubmissions
+            .Include(s => s.HospitalUnit)
             .Include(s => s.Items)
             .FirstOrDefaultAsync(s => s.Id == id);
 
         if (submission == null) return NotFound(new { message = "Data audit tidak ditemukan" });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, submission.HospitalUnit?.HospitalSiteId)) return Forbid();
+
+        var targetUnit = await _context.HospitalUnits.FindAsync(dto.HospitalUnitId);
+        if (targetUnit == null) return BadRequest(new { message = "Unit rumah sakit tidak valid." });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, targetUnit.HospitalSiteId)) return Forbid();
 
         if (dto.Items == null || dto.Items.Count == 0)
             return BadRequest(new { message = "Harap sertakan minimal satu item observasi audit." });
+
+        var actorId = JwtClaimsHelper.GetUserId(User) ?? dto.SubmittedById;
 
         int numerator = dto.Items.Count(i => i.IsCompliant);
         int denominator = dto.Items.Count;
@@ -447,7 +480,7 @@ public class NsiAuditController : ControllerBase
             EntityId = submission.Id,
             FromStatus = submission.Status.ToString(),
             ToStatus = submission.Status.ToString(),
-            ActionById = dto.SubmittedById,
+            ActionById = actorId,
             ActionDate = DateTime.UtcNow,
             Notes = dto.Notes ?? "Data audit diperbarui oleh pengguna"
         });
@@ -459,37 +492,34 @@ public class NsiAuditController : ControllerBase
     [HttpPost("submissions/{id}/workflow")]
     public async Task<IActionResult> ExecuteWorkflow(Guid id, [FromBody] WorkflowActionDto dto)
     {
-        var submission = await _context.NsiAuditSubmissions.FindAsync(id);
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
+        var submission = await _context.NsiAuditSubmissions
+            .Include(s => s.HospitalUnit)
+            .FirstOrDefaultAsync(s => s.Id == id);
         if (submission == null) return NotFound(new { message = "Data audit tidak ditemukan" });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, submission.HospitalUnit?.HospitalSiteId)) return Forbid();
 
         var fromStatus = submission.Status;
         AuditStatus toStatus;
         var act = dto.Action.ToLower().Trim();
+        var role = JwtClaimsHelper.GetRoleName(User);
+        var actorId = JwtClaimsHelper.GetUserId(User) ?? dto.ActionById;
+        bool isAdmin = JwtClaimsHelper.IsAdmin(User);
 
-        // Validate user role permissions if ActionById is provided
-        if (dto.ActionById != Guid.Empty)
+        if (!isAdmin)
         {
-            var actingUser = await _context.AppUsers.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == dto.ActionById);
-            if (actingUser != null && actingUser.Role != null)
+            if (act == "approve_l1" && role != "PSQO")
             {
-                var role = actingUser.Role.Name;
-                bool isAdmin = role == "Admin";
-
-                if (!isAdmin)
-                {
-                    if (act == "approve_l1" && role != "PSQO")
-                    {
-                        return StatusCode(403, new { message = $"Akses Ditolak: Hanya role PSQO yang berwenang melakukan Validasi L1. Role Anda saat ini adalah '{role}'." });
-                    }
-                    if (act == "approve_l2" && role != "Kanit")
-                    {
-                        return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kanit (Kepala Unit) yang berwenang melakukan Approval L2. Role Anda saat ini adalah '{role}'." });
-                    }
-                    if ((act == "approve_l3" || act == "verify") && role != "KadeptNQ")
-                    {
-                        return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kadept NQ yang berwenang melakukan Verifikasi Final. Role Anda saat ini adalah '{role}'." });
-                    }
-                }
+                return StatusCode(403, new { message = $"Akses Ditolak: Hanya role PSQO yang berwenang melakukan Validasi L1. Role Anda saat ini adalah '{role}'." });
+            }
+            if (act == "approve_l2" && role != "Kanit")
+            {
+                return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kanit (Kepala Unit) yang berwenang melakukan Approval L2. Role Anda saat ini adalah '{role}'." });
+            }
+            if ((act == "approve_l3" || act == "verify") && role != "KadeptNQ")
+            {
+                return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kadept NQ yang berwenang melakukan Verifikasi Final. Role Anda saat ini adalah '{role}'." });
             }
         }
 
@@ -497,24 +527,24 @@ public class NsiAuditController : ControllerBase
         {
             case "submit":
                 toStatus = AuditStatus.Submitted;
-                submission.SubmittedById = dto.ActionById;
+                submission.SubmittedById = actorId;
                 submission.SubmittedDate = DateTime.UtcNow;
                 break;
             case "approve_l1":
                 toStatus = AuditStatus.ApprovedL1;
-                submission.ApprovedById = dto.ActionById;
+                submission.ApprovedById = actorId;
                 submission.ApprovedDate = DateTime.UtcNow;
                 break;
             case "approve_l2":
                 toStatus = AuditStatus.ApprovedL2;
-                submission.ApprovedById = dto.ActionById;
+                submission.ApprovedById = actorId;
                 submission.ApprovedDate = DateTime.UtcNow;
                 break;
             case "approve_l3":
             case "verify":
                 // Verifikasi berhenti di level Kadept NQ sebagai status Final Terverifikasi
                 toStatus = AuditStatus.Verified;
-                submission.ApprovedById = dto.ActionById;
+                submission.ApprovedById = actorId;
                 submission.ApprovedDate = DateTime.UtcNow;
                 break;
             case "reject":
@@ -539,7 +569,7 @@ public class NsiAuditController : ControllerBase
             EntityId = id,
             FromStatus = fromStatus.ToString(),
             ToStatus = toStatus.ToString(),
-            ActionById = dto.ActionById,
+            ActionById = actorId,
             ActionDate = DateTime.UtcNow,
             Notes = dto.Notes ?? $"Aksi workflow: {dto.Action}"
         });
@@ -557,24 +587,23 @@ public class NsiAuditController : ControllerBase
     [HttpDelete("submissions/{id}")]
     public async Task<IActionResult> DeleteSubmission(Guid id, [FromQuery] Guid? actionById)
     {
-        var submission = await _context.NsiAuditSubmissions.FindAsync(id);
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
+        var submission = await _context.NsiAuditSubmissions
+            .Include(s => s.HospitalUnit)
+            .FirstOrDefaultAsync(s => s.Id == id);
         if (submission == null)
         {
             return NotFound(new { message = "Data audit raw data tidak ditemukan." });
         }
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, submission.HospitalUnit?.HospitalSiteId))
+            return Forbid();
 
-        if (actionById.HasValue && actionById.Value != Guid.Empty)
+        var role = JwtClaimsHelper.GetRoleName(User);
+        bool isAuthorized = role == "Admin" || role == "KadeptNQ" || role == "NQCorp" || role == "Kanit";
+        if (!isAuthorized)
         {
-            var actingUser = await _context.AppUsers.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == actionById.Value);
-            if (actingUser != null && actingUser.Role != null)
-            {
-                var role = actingUser.Role.Name;
-                bool isAuthorized = role == "Admin" || role == "KadeptNQ" || role == "NQCorp" || role == "Kanit";
-                if (!isAuthorized)
-                {
-                    return StatusCode(403, new { message = $"Akses Ditolak: Hanya Kepala Unit (Kanit), Kadept NQ, atau Administrator yang berwenang menghapus raw data audit. Role Anda saat ini adalah '{role}'." });
-                }
-            }
+            return StatusCode(403, new { message = $"Akses Ditolak: Hanya Kepala Unit (Kanit), Kadept NQ, atau Administrator yang berwenang menghapus raw data audit. Role Anda saat ini adalah '{role}'." });
         }
 
         // Remove child items & approval histories
@@ -602,6 +631,9 @@ public class NsiAuditController : ControllerBase
         [FromQuery] Guid? unitId,
         [FromQuery] string? month)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+        siteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, siteId);
+
         var targetMonth = string.IsNullOrWhiteSpace(month) ? DateTime.UtcNow.ToString("yyyy-MM") : month;
 
         var query = _context.NsiAuditSubmissions
@@ -661,6 +693,9 @@ public class NsiAuditController : ControllerBase
         [FromQuery] Guid? unitId,
         [FromQuery] string? month)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+        siteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, siteId);
+
         var baseQuery = _context.NsiAuditSubmissions
             .Include(s => s.HospitalUnit)
                 .ThenInclude(u => u!.HospitalSite)

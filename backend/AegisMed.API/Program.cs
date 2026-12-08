@@ -1,6 +1,7 @@
 using AegisMed.Core.Interfaces;
 using AegisMed.Infrastructure.Data;
 using AegisMed.Infrastructure.Services;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
@@ -63,16 +64,30 @@ builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.JwtBearer
 
 builder.Services.AddAuthorization();
 
-// Rate limiting — login endpoint: max 5 attempts per IP per minute
+// Trust reverse-proxy forwarded IP and HTTPS protocol headers (Caddy -> Nginx -> Kestrel)
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// Rate limiting — login endpoint: max 5 attempts per client IP per minute
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddSlidingWindowLimiter("LoginPolicy", opt =>
+    options.AddPolicy("LoginPolicy", httpContext =>
     {
-        opt.PermitLimit = 5;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.SegmentsPerWindow = 6;
-        opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        opt.QueueLimit = 0;
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetSlidingWindowLimiter(
+            partitionKey: remoteIp,
+            factory: _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
     });
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
@@ -105,6 +120,8 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Configure the HTTP request pipeline.
+app.UseForwardedHeaders();
+
 app.UseCors("AllowFrontend");
 
 // HTTPS redirect aktif di semua environment

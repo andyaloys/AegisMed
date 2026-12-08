@@ -46,6 +46,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetUsers([FromQuery] Guid? siteId, [FromQuery] Guid? roleId, [FromQuery] string? search)
     {
         var query = _context.AppUsers
@@ -92,6 +93,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetUserById(Guid id)
     {
         var u = await _context.AppUsers

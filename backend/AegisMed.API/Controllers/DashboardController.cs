@@ -1,3 +1,4 @@
+using AegisMed.API.Security;
 using AegisMed.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,13 +20,17 @@ public class DashboardController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetDashboardData([FromQuery] string? siteId, [FromQuery] System.DateTime? startDate, [FromQuery] System.DateTime? endDate)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User))
+            return Forbid();
+
         Guid? parsedSiteId = null;
         if (!string.IsNullOrWhiteSpace(siteId) && Guid.TryParse(siteId, out var g))
         {
             parsedSiteId = g;
         }
 
-        var data = await _dashboardService.GetDashboardDataAsync(parsedSiteId, startDate, endDate);
+        var effectiveSiteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, parsedSiteId);
+        var data = await _dashboardService.GetDashboardDataAsync(effectiveSiteId, startDate, endDate);
         return Ok(data);
     }
 }

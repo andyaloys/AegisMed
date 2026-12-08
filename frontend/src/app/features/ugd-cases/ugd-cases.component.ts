@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { combineLatest, Subscription } from 'rxjs';
 import * as XLSX from 'xlsx';
+import { escapeCsvCell, sanitizeExcelRows } from '../../core/utils/excel-sanitize';
 import { DashboardService, DashboardData } from '../../core/services/dashboard.service';
 import { AuthService, UserProfile } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -967,7 +968,8 @@ export class UgdCasesComponent implements OnInit, OnDestroy {
       return baseRow;
     });
 
-    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const safeRows = sanitizeExcelRows(rows);
+    const worksheet = XLSX.utils.json_to_sheet(safeRows);
 
     // Auto-fit column widths based on maximum content length
     const colKeys = Object.keys(rows[0] || {});
@@ -992,13 +994,13 @@ export class UgdCasesComponent implements OnInit, OnDestroy {
     if (!this.activeIndicatorSubmissions.length) return;
     const headers = ['No Rekam Medis', 'Inisial', 'Waktu Tiba (Door Time)', 'Waktu Selesai (Event Time)', 'Durasi (Menit)', 'Kepatuhan', 'Keterangan Klinis'];
     const rows = this.activeIndicatorSubmissions.map(s => [
-      s.emrNumber,
-      s.patientInitials,
-      new Date(s.doorTime).toLocaleString(),
-      new Date(s.eventTime).toLocaleString(),
-      s.minutesElapsed,
-      s.isCompliant ? 'Tercapai' : 'Tidak Tercapai',
-      `"${(s.clinicalNotes || '').replace(/"/g, '""')}"`
+      escapeCsvCell(s.emrNumber),
+      escapeCsvCell(s.patientInitials),
+      escapeCsvCell(new Date(s.doorTime).toLocaleString()),
+      escapeCsvCell(new Date(s.eventTime).toLocaleString()),
+      escapeCsvCell(s.minutesElapsed),
+      escapeCsvCell(s.isCompliant ? 'Tercapai' : 'Tidak Tercapai'),
+      escapeCsvCell(s.clinicalNotes || '')
     ]);
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);

@@ -22,6 +22,11 @@ FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
 
+# Run as non-root user built into official ASP.NET runtime image
+RUN mkdir -p /home/app/.aspnet/DataProtection-Keys && chown -R $APP_UID:$APP_UID /home/app /app
+USER $APP_UID
+ENV HOME=/home/app
+
 # Render default port forwarding uses PORT env, but .NET 9 default is 8080
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080

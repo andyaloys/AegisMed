@@ -1,3 +1,4 @@
+using AegisMed.API.Security;
 using AegisMed.Core.Entities;
 using AegisMed.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -24,11 +25,14 @@ public class CapaActionsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetCapas([FromQuery] string? siteId)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         Guid? parsedSiteId = null;
         if (!string.IsNullOrWhiteSpace(siteId) && Guid.TryParse(siteId, out var g))
         {
             parsedSiteId = g;
         }
+        parsedSiteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, parsedSiteId);
 
         var query = _context.CapaActions.Include(c => c.HospitalSite).AsQueryable();
 
@@ -65,6 +69,9 @@ public class CapaActionsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateCapa([FromBody] CreateCapaDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, dto.HospitalSiteId)) return Forbid();
+
         var siteExists = await _context.HospitalSites.AnyAsync(s => s.Id == dto.HospitalSiteId);
         if (!siteExists)
         {
@@ -98,11 +105,16 @@ public class CapaActionsController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateCapa(Guid id, [FromBody] CreateCapaDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var capa = await _context.CapaActions.FindAsync(id);
         if (capa == null)
         {
             return NotFound("Tindakan CAPA tidak ditemukan.");
         }
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, capa.HospitalSiteId) ||
+            !JwtClaimsHelper.CanAccessQualitySite(User, dto.HospitalSiteId))
+            return Forbid();
 
         var siteExists = await _context.HospitalSites.AnyAsync(s => s.Id == dto.HospitalSiteId);
         if (!siteExists)
@@ -147,6 +159,9 @@ public class CapaActionsController : ControllerBase
     [HttpPost("generate")]
     public async Task<IActionResult> GenerateCapas([FromBody] GenerateCapaRequest request)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, request.HospitalSiteId)) return Forbid();
+
         var siteExists = await _context.HospitalSites.AnyAsync(s => s.Id == request.HospitalSiteId);
         if (!siteExists)
         {
@@ -245,11 +260,14 @@ public class CapaActionsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteCapa(Guid id)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var capa = await _context.CapaActions.FindAsync(id);
         if (capa == null)
         {
             return NotFound("Tindakan CAPA tidak ditemukan.");
         }
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, capa.HospitalSiteId)) return Forbid();
 
         if (!string.IsNullOrEmpty(capa.SubmissionMonth))
         {

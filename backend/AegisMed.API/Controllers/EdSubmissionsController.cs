@@ -1,3 +1,4 @@
+using AegisMed.API.Security;
 using AegisMed.Core.Entities;
 using AegisMed.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -26,11 +27,14 @@ public class EdSubmissionsController : ControllerBase
         [FromQuery] DateTime? startDate,
         [FromQuery] DateTime? endDate)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         Guid? parsedSiteId = null;
         if (!string.IsNullOrWhiteSpace(siteId) && Guid.TryParse(siteId, out var g))
         {
             parsedSiteId = g;
         }
+        parsedSiteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, parsedSiteId);
 
         var query = _context.EdCaseSubmissions
             .Include(e => e.HospitalSite)
@@ -116,6 +120,8 @@ public class EdSubmissionsController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetSubmissionById(Guid id)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var submission = await _context.EdCaseSubmissions
             .Include(e => e.HospitalSite)
             .Include(e => e.EdIndicator)
@@ -125,6 +131,8 @@ public class EdSubmissionsController : ControllerBase
 
         if (submission == null)
             return NotFound("Data kasus UGD tidak ditemukan.");
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, submission.HospitalSiteId))
+            return Forbid();
 
         var isLocked = await _context.ClosedPeriods.AnyAsync(cp => 
             cp.HospitalSiteId == submission.HospitalSiteId && 
@@ -178,6 +186,11 @@ public class EdSubmissionsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateSubmission([FromBody] CreateEdSubmissionDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, dto.HospitalSiteId)) return Forbid();
+
+        var actorId = JwtClaimsHelper.GetUserId(User) ?? dto.SubmittedById;
+
         var isLocked = await _context.ClosedPeriods.AnyAsync(cp => 
             cp.HospitalSiteId == dto.HospitalSiteId && 
             cp.Month == dto.SubmissionMonth);
@@ -217,13 +230,13 @@ public class EdSubmissionsController : ControllerBase
             CreatedDate = DateTime.UtcNow,
             CreatedBy = "UGD Staff",
             Status = AuditStatus.Submitted,
-            SubmittedById = dto.SubmittedById,
+            SubmittedById = actorId,
             SubmittedDate = DateTime.UtcNow
         };
 
         _context.EdCaseSubmissions.Add(submission);
 
-        if (dto.SubmittedById.HasValue && dto.SubmittedById.Value != Guid.Empty)
+        if (actorId.HasValue && actorId.Value != Guid.Empty)
         {
             _context.ApprovalHistories.Add(new ApprovalHistory
             {
@@ -232,7 +245,7 @@ public class EdSubmissionsController : ControllerBase
                 EntityId = submission.Id,
                 FromStatus = "Draft",
                 ToStatus = "Submitted",
-                ActionById = dto.SubmittedById.Value,
+                ActionById = actorId.Value,
                 ActionDate = DateTime.UtcNow,
                 Notes = "Data kasus UGD diinput dan diajukan ke antrean validasi"
             });
@@ -245,9 +258,14 @@ public class EdSubmissionsController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> UpdateSubmission(Guid id, [FromBody] CreateEdSubmissionDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var submission = await _context.EdCaseSubmissions.FindAsync(id);
         if (submission == null)
             return NotFound("Data tidak ditemukan.");
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, submission.HospitalSiteId) ||
+            !JwtClaimsHelper.CanAccessQualitySite(User, dto.HospitalSiteId))
+            return Forbid();
 
         var isLocked = await _context.ClosedPeriods.AnyAsync(cp => 
             cp.HospitalSiteId == submission.HospitalSiteId && 
@@ -285,37 +303,32 @@ public class EdSubmissionsController : ControllerBase
     [HttpPost("{id}/workflow")]
     public async Task<IActionResult> ExecuteWorkflow(Guid id, [FromBody] EdWorkflowActionDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var submission = await _context.EdCaseSubmissions.FindAsync(id);
         if (submission == null) return NotFound(new { message = "Data kasus UGD tidak ditemukan." });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, submission.HospitalSiteId)) return Forbid();
 
         var fromStatus = submission.Status;
         AuditStatus toStatus;
         var act = dto.Action.ToLower().Trim();
+        var role = JwtClaimsHelper.GetRoleName(User);
+        var actorId = JwtClaimsHelper.GetUserId(User) ?? dto.ActionById;
+        bool isAdmin = JwtClaimsHelper.IsAdmin(User);
 
-        // Validate user role permissions if ActionById is provided
-        if (dto.ActionById != Guid.Empty)
+        if (!isAdmin)
         {
-            var actingUser = await _context.AppUsers.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == dto.ActionById);
-            if (actingUser != null && actingUser.Role != null)
+            if (act == "approve_l1" && role != "PSQO")
             {
-                var role = actingUser.Role.Name;
-                bool isAdmin = role == "Admin";
-
-                if (!isAdmin)
-                {
-                    if (act == "approve_l1" && role != "PSQO")
-                    {
-                        return StatusCode(403, new { message = $"Akses Ditolak: Hanya role PSQO yang berwenang melakukan Validasi L1. Role Anda saat ini adalah '{role}'." });
-                    }
-                    if (act == "approve_l2" && role != "Kanit")
-                    {
-                        return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kanit (Kepala Unit) yang berwenang melakukan Approval L2. Role Anda saat ini adalah '{role}'." });
-                    }
-                    if ((act == "approve_l3" || act == "verify") && role != "KadeptNQ")
-                    {
-                        return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kadept NQ yang berwenang melakukan Verifikasi Final. Role Anda saat ini adalah '{role}'." });
-                    }
-                }
+                return StatusCode(403, new { message = $"Akses Ditolak: Hanya role PSQO yang berwenang melakukan Validasi L1. Role Anda saat ini adalah '{role}'." });
+            }
+            if (act == "approve_l2" && role != "Kanit")
+            {
+                return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kanit (Kepala Unit) yang berwenang melakukan Approval L2. Role Anda saat ini adalah '{role}'." });
+            }
+            if ((act == "approve_l3" || act == "verify") && role != "KadeptNQ")
+            {
+                return StatusCode(403, new { message = $"Akses Ditolak: Hanya role Kadept NQ yang berwenang melakukan Verifikasi Final. Role Anda saat ini adalah '{role}'." });
             }
         }
 
@@ -323,23 +336,23 @@ public class EdSubmissionsController : ControllerBase
         {
             case "submit":
                 toStatus = AuditStatus.Submitted;
-                submission.SubmittedById = dto.ActionById;
+                submission.SubmittedById = actorId;
                 submission.SubmittedDate = DateTime.UtcNow;
                 break;
             case "approve_l1":
                 toStatus = AuditStatus.ApprovedL1;
-                submission.ApprovedById = dto.ActionById;
+                submission.ApprovedById = actorId;
                 submission.ApprovedDate = DateTime.UtcNow;
                 break;
             case "approve_l2":
                 toStatus = AuditStatus.ApprovedL2;
-                submission.ApprovedById = dto.ActionById;
+                submission.ApprovedById = actorId;
                 submission.ApprovedDate = DateTime.UtcNow;
                 break;
             case "approve_l3":
             case "verify":
                 toStatus = AuditStatus.Verified;
-                submission.ApprovedById = dto.ActionById;
+                submission.ApprovedById = actorId;
                 submission.ApprovedDate = DateTime.UtcNow;
                 break;
             case "reject":
@@ -364,7 +377,7 @@ public class EdSubmissionsController : ControllerBase
             EntityId = id,
             FromStatus = fromStatus.ToString(),
             ToStatus = toStatus.ToString(),
-            ActionById = dto.ActionById,
+            ActionById = actorId,
             ActionDate = DateTime.UtcNow,
             Notes = dto.Notes ?? $"Aksi workflow kasus UGD: {dto.Action}"
         });
@@ -382,22 +395,19 @@ public class EdSubmissionsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteSubmission(Guid id, [FromQuery] Guid? actionById)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var submission = await _context.EdCaseSubmissions.FindAsync(id);
         if (submission == null)
             return NotFound(new { message = "Data kasus UGD tidak ditemukan." });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, submission.HospitalSiteId))
+            return Forbid();
 
-        if (actionById.HasValue && actionById.Value != Guid.Empty)
+        var role = JwtClaimsHelper.GetRoleName(User);
+        bool isAuthorized = role == "Admin" || role == "KadeptNQ" || role == "NQCorp" || role == "Kanit";
+        if (!isAuthorized)
         {
-            var actingUser = await _context.AppUsers.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == actionById.Value);
-            if (actingUser != null && actingUser.Role != null)
-            {
-                var role = actingUser.Role.Name;
-                bool isAuthorized = role == "Admin" || role == "KadeptNQ" || role == "NQCorp" || role == "Kanit";
-                if (!isAuthorized)
-                {
-                    return StatusCode(403, new { message = $"Akses Ditolak: Hanya Kepala Unit (Kanit), Kadept NQ, atau Administrator yang berwenang menghapus data kasus UGD. Role Anda saat ini adalah '{role}'." });
-                }
-            }
+            return StatusCode(403, new { message = $"Akses Ditolak: Hanya Kepala Unit (Kanit), Kadept NQ, atau Administrator yang berwenang menghapus data kasus UGD. Role Anda saat ini adalah '{role}'." });
         }
 
         var isLocked = await _context.ClosedPeriods.AnyAsync(cp => 
@@ -428,11 +438,14 @@ public class EdSubmissionsController : ControllerBase
         [FromQuery] DateTime? startDate,
         [FromQuery] DateTime? endDate)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         Guid? parsedSiteId = null;
         if (!string.IsNullOrWhiteSpace(siteId) && Guid.TryParse(siteId, out var g))
         {
             parsedSiteId = g;
         }
+        parsedSiteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, parsedSiteId);
 
         var query = _context.EdCaseSubmissions
             .Include(e => e.HospitalSite)
@@ -520,7 +533,10 @@ public class EdSubmissionsController : ControllerBase
             Rejected = cases.Count(c => c.Status == AuditStatus.Rejected)
         };
 
-        var siteRankings = allSites.Select(site =>
+        var siteRankings = (JwtClaimsHelper.IsCorporateQuality(User)
+                ? allSites
+                : allSites.Where(site => site.Id == parsedSiteId).ToList())
+            .Select(site =>
         {
             var siteCases = allDateCases.Where(c => c.HospitalSiteId == site.Id).ToList();
             int sTotal = siteCases.Count;

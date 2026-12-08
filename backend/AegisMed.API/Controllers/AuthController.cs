@@ -72,7 +72,29 @@ public class AuthController : ControllerBase
             .FirstOrDefaultAsync(u => u.Username.ToLower() == normalized || u.Email.ToLower() == normalized);
 
         if (user == null || !user.IsActive)
+        {
+            var attempted = request.Username.Trim();
+            if (attempted.Length > 64) attempted = attempted[..64];
+            _context.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = user?.Id,
+                UserName = user?.FullName ?? attempted,
+                RoleName = user?.Role?.Name ?? "",
+                HospitalSiteId = user?.HospitalSiteId,
+                Module = "AUTH",
+                Action = "LOGIN_FAILED",
+                EntityName = "AppUser",
+                EntityId = user?.Id.ToString() ?? "",
+                Summary = user == null
+                    ? $"Gagal login: username/email '{attempted}' tidak ditemukan."
+                    : $"Gagal login: akun '{user.Username}' tidak aktif.",
+                IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "",
+                Timestamp = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
             return Unauthorized(new { message = "Username atau password salah." });
+        }
 
         bool isPasswordValid = false;
         try
@@ -85,7 +107,25 @@ public class AuthController : ControllerBase
         }
 
         if (!isPasswordValid)
+        {
+            _context.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                UserName = user.FullName,
+                RoleName = user.Role?.Name ?? "",
+                HospitalSiteId = user.HospitalSiteId,
+                Module = "AUTH",
+                Action = "LOGIN_FAILED",
+                EntityName = "AppUser",
+                EntityId = user.Id.ToString(),
+                Summary = $"Gagal login untuk user {user.Username}: password salah.",
+                IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "",
+                Timestamp = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
             return Unauthorized(new { message = "Username atau password salah." });
+        }
 
         user.LastLoginDate = DateTime.UtcNow;
 

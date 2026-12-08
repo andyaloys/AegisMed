@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import * as XLSX from 'xlsx';
+import { sanitizeExcelRows } from '../../core/utils/excel-sanitize';
 import { CoeService, CoeCenterDto, CoePatientCaseDto } from '../../core/services/coe.service';
 import { AuthService } from '../../core/services/auth.service';
 import { UserManagementService, HospitalSiteDto } from '../../core/services/user-management.service';
@@ -1367,7 +1368,7 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
       'Date Closed': c.dateClosed?.substring(0, 10) || '',
       'Notes': c.notes
     }));
-    const ws = XLSX.utils.json_to_sheet(rows);
+    const ws = XLSX.utils.json_to_sheet(sanitizeExcelRows(rows));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Patient Tracker');
     XLSX.writeFile(wb, `AegisMed_CoE_Patient_Tracker_${this.todayStr()}.xlsx`);

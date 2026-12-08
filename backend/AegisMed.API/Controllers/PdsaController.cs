@@ -1,3 +1,4 @@
+using AegisMed.API.Security;
 using AegisMed.Core.Entities;
 using AegisMed.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -56,6 +57,9 @@ public class PdsaController : ControllerBase
         [FromQuery] string? month,
         [FromQuery] PdsaStatus? status)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+        siteId = JwtClaimsHelper.ResolveEffectiveQualitySiteId(User, siteId);
+
         var query = _context.PdsaActions
             .Include(p => p.HospitalUnit)
                 .ThenInclude(u => u!.HospitalSite)
@@ -108,6 +112,8 @@ public class PdsaController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetPdsaById(Guid id)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         var p = await _context.PdsaActions
             .Include(x => x.HospitalUnit)
                 .ThenInclude(u => u!.HospitalSite)
@@ -117,6 +123,7 @@ public class PdsaController : ControllerBase
             .FirstOrDefaultAsync(x => x.Id == id);
 
         if (p == null) return NotFound(new { message = "Data PDSA tidak ditemukan" });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, p.HospitalUnit?.HospitalSiteId)) return Forbid();
 
         var history = await _context.ApprovalHistories
             .Include(h => h.ActionBy)
@@ -168,8 +175,18 @@ public class PdsaController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreatePdsa([FromBody] CreatePdsaDto dto)
     {
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
         if (string.IsNullOrWhiteSpace(dto.RootCauseAnalysis) || string.IsNullOrWhiteSpace(dto.ImprovementPlan))
             return BadRequest(new { message = "Analisa penyebab dan rencana perbaikan wajib diisi." });
+
+        var unit = await _context.HospitalUnits.FindAsync(dto.HospitalUnitId);
+        if (unit == null)
+            return BadRequest(new { message = "Unit rumah sakit tidak valid." });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, unit.HospitalSiteId))
+            return Forbid();
+
+        var actorId = JwtClaimsHelper.GetUserId(User) ?? dto.CreatedById;
 
         var pdsa = new PdsaAction
         {
@@ -185,7 +202,7 @@ public class PdsaController : ControllerBase
             PIC = dto.PIC.Trim(),
             TargetDate = dto.TargetDate,
             Status = PdsaStatus.Submitted,
-            CreatedById = dto.CreatedById,
+            CreatedById = actorId,
             CreatedDate = DateTime.UtcNow
         };
 
@@ -196,7 +213,7 @@ public class PdsaController : ControllerBase
             EntityId = pdsa.Id,
             FromStatus = PdsaStatus.Draft.ToString(),
             ToStatus = PdsaStatus.Submitted.ToString(),
-            ActionById = dto.CreatedById,
+            ActionById = actorId,
             ActionDate = DateTime.UtcNow,
             Notes = "PDSA dibuat dan diajukan oleh Kepala Unit"
         });
@@ -210,25 +227,41 @@ public class PdsaController : ControllerBase
     [HttpPost("{id}/workflow")]
     public async Task<IActionResult> ExecuteWorkflow(Guid id, [FromBody] PdsaWorkflowDto dto)
     {
-        var pdsa = await _context.PdsaActions.FindAsync(id);
+        if (!JwtClaimsHelper.HasQualityAccess(User)) return Forbid();
+
+        var pdsa = await _context.PdsaActions
+            .Include(x => x.HospitalUnit)
+            .FirstOrDefaultAsync(x => x.Id == id);
         if (pdsa == null) return NotFound(new { message = "Data PDSA tidak ditemukan" });
+        if (!JwtClaimsHelper.CanAccessQualitySite(User, pdsa.HospitalUnit?.HospitalSiteId)) return Forbid();
 
         var fromStatus = pdsa.Status;
         PdsaStatus toStatus;
+        var act = dto.Action.ToLower().Trim();
+        var role = JwtClaimsHelper.GetRoleName(User);
+        var actorId = JwtClaimsHelper.GetUserId(User) ?? dto.ActionById;
 
-        switch (dto.Action.ToLower().Trim())
+        switch (act)
         {
             case "submit":
                 toStatus = PdsaStatus.Submitted;
                 break;
             case "verify":
             case "approve":
+                if (role != "Admin" && role != "KadeptNQ")
+                {
+                    return StatusCode(403, new { message = $"Akses Ditolak: Hanya Kadept NQ atau Administrator yang berwenang memverifikasi PDSA. Role Anda saat ini adalah '{role}'." });
+                }
                 toStatus = PdsaStatus.Verified;
-                pdsa.VerifiedById = dto.ActionById;
+                pdsa.VerifiedById = actorId;
                 pdsa.VerifiedDate = DateTime.UtcNow;
                 break;
             case "revise":
             case "reject":
+                if (role != "Admin" && role != "KadeptNQ")
+                {
+                    return StatusCode(403, new { message = $"Akses Ditolak: Hanya Kadept NQ atau Administrator yang berwenang meminta revisi PDSA. Role Anda saat ini adalah '{role}'." });
+                }
                 toStatus = PdsaStatus.Revised;
                 pdsa.RevisionNotes = dto.Notes;
                 break;
@@ -245,7 +278,7 @@ public class PdsaController : ControllerBase
             EntityId = id,
             FromStatus = fromStatus.ToString(),
             ToStatus = toStatus.ToString(),
-            ActionById = dto.ActionById,
+            ActionById = actorId,
             ActionDate = DateTime.UtcNow,
             Notes = dto.Notes ?? $"Aksi workflow PDSA: {dto.Action}"
         });

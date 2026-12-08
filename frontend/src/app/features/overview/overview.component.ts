@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
 import * as XLSX from 'xlsx';
+import { sanitizeExcelRows } from '../../core/utils/excel-sanitize';
 import { DashboardService, DashboardData } from '../../core/services/dashboard.service';
 
 @Component({
@@ -234,8 +235,8 @@ export class OverviewComponent implements OnInit, OnDestroy {
     }));
 
     const wb = XLSX.utils.book_new();
-    const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
-    const wsSites = XLSX.utils.json_to_sheet(siteRows);
+    const wsSummary = XLSX.utils.json_to_sheet(sanitizeExcelRows(summaryRows));
+    const wsSites = XLSX.utils.json_to_sheet(sanitizeExcelRows(siteRows));
 
     XLSX.utils.book_append_sheet(wb, wsSummary, 'Ringkasan Eksekutif');
     XLSX.utils.book_append_sheet(wb, wsSites, 'Leaderboard Cabang RS');
