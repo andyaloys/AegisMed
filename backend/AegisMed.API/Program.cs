@@ -10,12 +10,16 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddControllers();
 
-// Configure CORS
+// Configure CORS — only allow known frontend origins
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.AllowAnyOrigin()
+        policy.WithOrigins(
+                "https://aegismed-mypd.my.id",
+                "http://localhost:4200",
+                "http://localhost:4201"
+              )
               .AllowAnyMethod()
               .AllowAnyHeader();
     });
@@ -34,8 +38,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 // Register Services
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 
-// Configure JWT Authentication
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "AegisMedNursQISecretKeyForJwtTokenAuth2026_SecureLongKey!";
+// Configure JWT Authentication — key WAJIB dari config/env, tidak ada fallback
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("JWT Key tidak dikonfigurasi. Set Jwt__Key via environment variable.");
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "AegisMedAPI";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "AegisMedClients";
 
@@ -84,12 +89,10 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Configure the HTTP request pipeline.
-app.UseCors("AllowAll");
+app.UseCors("AllowFrontend");
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseHttpsRedirection();
-}
+// HTTPS redirect aktif di semua environment
+app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();

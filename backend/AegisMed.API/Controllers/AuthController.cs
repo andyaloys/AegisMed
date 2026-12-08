@@ -163,7 +163,8 @@ public class AuthController : ControllerBase
 
     private string GenerateJwtToken(AppUser user)
     {
-        var jwtKey = _configuration["Jwt:Key"] ?? "AegisMedNursQISecretKeyForJwtTokenAuth2026_SecureLongKey!";
+        var jwtKey = _configuration["Jwt:Key"]
+            ?? throw new InvalidOperationException("JWT Key tidak dikonfigurasi.");
         var jwtIssuer = _configuration["Jwt:Issuer"] ?? "AegisMedAPI";
         var jwtAudience = _configuration["Jwt:Audience"] ?? "AegisMedClients";
         var expiryHours = int.TryParse(_configuration["Jwt:ExpiryHours"], out var h) ? h : 1;

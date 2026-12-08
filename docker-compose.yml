@@ -34,6 +34,9 @@ services:
     environment:
       - ConnectionStrings__DefaultConnection=Host=db;Database=${POSTGRES_DB:-aegismed_qms_pg};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env};
       - ASPNETCORE_ENVIRONMENT=Production
+      - Jwt__Key=${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in .env}
+      - Jwt__Issuer=AegisMedAPI
+      - Jwt__Audience=AegisMedClients
     ports:
       - "127.0.0.1:8080:8080"
     logging:

@@ -29,3 +29,7 @@ docx_text.txt
 .env
 .env.*
 !.env.example
+
+# Local dev secrets - DO NOT COMMIT
+appsettings.Development.json
+appsettings.*.json
