@@ -43,10 +43,9 @@ import { DashboardService } from '../../core/services/dashboard.service';
         <div class="print-header-top">
           <div class="print-logo-section">
             <div class="print-hospital-badge">
-              <span class="cross-icon">✚</span>
               <div class="brand-text">
                 <h2>MAYAPADA HOSPITAL</h2>
-                <span>HEALTHCARE GROUP • CENTRE OF EXCELLENCE DIVISION</span>
+                <span>HEALTHCARE GROUP • CENTRE OF EXCELLENCE DEPARTMENT</span>
               </div>
             </div>
           </div>
