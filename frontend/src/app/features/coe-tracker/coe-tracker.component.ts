@@ -1,12 +1,12 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import * as XLSX from 'xlsx';
 import { sanitizeExcelRows } from '../../core/utils/excel-sanitize';
-import { CoeService, CoeCenterDto, CoePatientCaseDto } from '../../core/services/coe.service';
+import { CoeService, CoeCenterDto, CoePatientCaseDto, CoeDrillKey, COE_DRILLS } from '../../core/services/coe.service';
 import { AuthService } from '../../core/services/auth.service';
 import { UserManagementService, HospitalSiteDto } from '../../core/services/user-management.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -401,7 +401,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 }
               </button>
 
-              @if (activeFilterCount > 0 || search || !isDefaultCurrentMonth) {
+              @if (activeFilterCount > 0 || search || drill || !isDefaultCurrentMonth) {
                 <button type="button" class="btn-reset-text" (click)="resetFilters()">Reset</button>
               }
             </div>
@@ -431,6 +431,13 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 Semua Periode
               </button>
             </div>
+          </div>
+        }
+
+        @if (activeTab === 'cases' && drill) {
+          <div class="date-period-bar">
+            <span class="period-title">🔎 Dari Dashboard: {{ drillLabel }} — {{ cases.length }} kasus</span>
+            <button type="button" class="period-quick-btn" (click)="clearDrill()">✕ Hapus filter ini</button>
           </div>
         }
 
@@ -941,6 +948,10 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   filterStartDate = '';
   filterEndDate = '';
 
+  // Filter dari angka Dashboard CoE (query params)
+  drill: CoeDrillKey | null = null;
+  drillNavigator = '';
+
   caseModalOpen = false;
   editingCaseId: string | null = null;
   form: any = {};
@@ -953,7 +964,9 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
     public authService: AuthService,
     private userService: UserManagementService,
     private notify: NotificationService,
-    private dashboardService: DashboardService
+    private dashboardService: DashboardService,
+    private route: ActivatedRoute,
+    private router: Router
   ) {}
 
   ngOnInit(): void {
@@ -969,6 +982,15 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
       next: res => this.sites = res,
       error: () => {}
     });
+    // Emit pertama sinkron: hanya set state, load dilakukan oleh subscription site di bawah
+    let initialized = false;
+    this.route.queryParamMap
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(params => {
+        this.applyDrillParams(params);
+        if (initialized) this.loadCases();
+      });
+    initialized = true;
     // Reload saat navbar site selector berubah
     this.dashboardService.selectedSiteId$
       .pipe(takeUntil(this.destroy$))
@@ -978,6 +1000,32 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  get drillLabel(): string {
+    if (!this.drill) return '';
+    const navigator = this.drillNavigator ? ` • Navigator: ${this.drillNavigator}` : '';
+    return COE_DRILLS[this.drill].label + navigator;
+  }
+
+  private applyDrillParams(params: ParamMap): void {
+    const key = params.get('drill');
+    this.drill = key && key in COE_DRILLS ? key as CoeDrillKey : null;
+    this.drillNavigator = this.drill ? params.get('navigator') ?? '' : '';
+    if (!this.drill) return;
+
+    this.activeTab = 'cases';
+    this.search = '';
+    this.filterOpportunity = '';
+    this.filterOutcome = '';
+    this.filterStatus = '';
+    this.filterCoeId = params.get('coe') ?? '';
+    this.filterStartDate = params.get('from') ?? '';
+    this.filterEndDate = params.get('to') ?? '';
+  }
+
+  clearDrill(): void {
+    this.router.navigate([], { relativeTo: this.route, queryParams: {} });
   }
 
   get successCount(): number {
@@ -1069,7 +1117,11 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
     this.filterStatus = '';
     this.filterStartDate = def.startDate;
     this.filterEndDate = def.endDate;
-    this.loadCases();
+    if (this.drill) {
+      this.clearDrill();
+    } else {
+      this.loadCases();
+    }
   }
 
   get computedAge(): number | null {
@@ -1147,7 +1199,11 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
       search: this.search || undefined
     }).subscribe({
       next: res => {
-        this.cases = res;
+        const drill = this.drill ? COE_DRILLS[this.drill] : null;
+        const navigator = this.drillNavigator.trim().toLowerCase();
+        this.cases = drill
+          ? res.filter(c => drill.match(c) && (!navigator || c.patientNavigator.toLowerCase() === navigator))
+          : res;
         this.currentPage = 1; // reset ke halaman 1 saat data berubah
         this.loading = false;
       },

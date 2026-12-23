@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
-import { CoeService, CoeCenterDto, CoeDashboardDto, CoeOpportunityRow } from '../../core/services/coe.service';
+import { CoeService, CoeCenterDto, CoeDashboardDto, CoeOpportunityRow, CoeDrillKey } from '../../core/services/coe.service';
 import { AuthService, UserProfile } from '../../core/services/auth.service';
 import { UserManagementService, HospitalSiteDto } from '../../core/services/user-management.service';
 import { DashboardService } from '../../core/services/dashboard.service';
@@ -15,6 +15,8 @@ import { DashboardService } from '../../core/services/dashboard.service';
   imports: [CommonModule, FormsModule, RouterLink],
   styleUrls: ['../nsi-dashboard/nsi-dashboard.component.css'],
   styles: [`
+    .kpi-drill { color: inherit; text-decoration: none; cursor: pointer; pointer-events: auto; }
+    .kpi-drill:hover { text-decoration: underline; }
     .chip-input-date {
       background: transparent;
       border: none;
@@ -231,15 +233,21 @@ import { DashboardService } from '../../core/services/dashboard.service';
                           [style.stroke-dashoffset]="getGaugeDashOffset(dashboard.summary.conversionRate)" />
                 </svg>
                 <div class="gauge-center-text">
-                  <span class="gauge-val" [ngClass]="getScoreTextClass(dashboard.summary.conversionRate)">
-                    {{ dashboard.summary.conversionRate }}%
-                  </span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-decided')" title="Lihat daftar kasusnya">
+                    <span class="gauge-val" [ngClass]="getScoreTextClass(dashboard.summary.conversionRate)">
+                      {{ dashboard.summary.conversionRate }}%
+                    </span>
+                  </a>
                   <span class="gauge-sub">Converted</span>
                 </div>
               </div>
 
               <div class="gauge-card-footer">
-                <span class="text-xs text-muted">{{ dashboard.summary.conversionSuccess }} Converted dari {{ dashboard.summary.conversionDecided }} Decided Cases</span>
+                <span class="text-xs text-muted">
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-success')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionSuccess }} Converted</a>
+                  dari
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-decided')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionDecided }} Decided Cases</a>
+                </span>
               </div>
             </div>
 
@@ -251,12 +259,18 @@ import { DashboardService } from '../../core/services/dashboard.service';
               </div>
               <div class="kpi-body">
                 <div class="kpi-val-row">
-                  <span class="kpi-val">{{ dashboard.summary.totalCases }}</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('all')" title="Lihat daftar kasusnya">
+                    <span class="kpi-val">{{ dashboard.summary.totalCases }}</span>
+                  </a>
                   <span class="kpi-unit">kasus</span>
                 </div>
                 <div class="kpi-sub-line">
-                  <span class="text-emerald font-semibold">{{ dashboard.outcomeSnapshot.converted + dashboard.outcomeSnapshot.recovered }} Berhasil</span>
-                  <span class="text-muted">• {{ dashboard.summary.openPendingCases }} masih berjalan</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('success')" title="Lihat daftar kasusnya">
+                    <span class="text-emerald font-semibold">{{ dashboard.outcomeSnapshot.converted + dashboard.outcomeSnapshot.recovered }} Berhasil</span>
+                  </a>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('active')" title="Lihat daftar kasusnya">
+                    <span class="text-muted">• {{ dashboard.summary.openPendingCases }} masih berjalan</span>
+                  </a>
                 </div>
               </div>
               <div class="kpi-progress-bar">
@@ -272,11 +286,15 @@ import { DashboardService } from '../../core/services/dashboard.service';
               </div>
               <div class="kpi-body">
                 <div class="kpi-val-row">
-                  <span class="kpi-val text-emerald">{{ dashboard.summary.leakageRecoveries }}</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('rec-success')" title="Lihat daftar kasusnya">
+                    <span class="kpi-val text-emerald">{{ dashboard.summary.leakageRecoveries }}</span>
+                  </a>
                   <span class="kpi-unit">recovered</span>
                 </div>
                 <div class="kpi-sub-line">
-                  <span class="text-emerald font-semibold">Recovery Rate: {{ dashboard.summary.recoveryRate }}%</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('rec-decided')" title="Lihat daftar kasusnya">
+                    <span class="text-emerald font-semibold">Recovery Rate: {{ dashboard.summary.recoveryRate }}%</span>
+                  </a>
                   <span class="text-muted">• Surgery &amp; Patient Leakage</span>
                 </div>
               </div>
@@ -293,12 +311,16 @@ import { DashboardService } from '../../core/services/dashboard.service';
               </div>
               <div class="kpi-body">
                 <div class="kpi-val-row">
-                  <span class="kpi-val" [class.text-rose]="dashboard.summary.overdueFollowUps > 0">{{ dashboard.summary.openPendingCases }}</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('active')" title="Lihat daftar kasusnya">
+                    <span class="kpi-val" [class.text-rose]="dashboard.summary.overdueFollowUps > 0">{{ dashboard.summary.openPendingCases }}</span>
+                  </a>
                   <span class="kpi-unit">aktif</span>
                 </div>
                 <div class="kpi-sub-line">
                   @if (dashboard.summary.overdueFollowUps > 0) {
-                    <span class="text-rose font-semibold">⚠️ {{ dashboard.summary.overdueFollowUps }} Follow-up Overdue</span>
+                    <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('overdue')" title="Lihat daftar kasusnya">
+                      <span class="text-rose font-semibold">⚠️ {{ dashboard.summary.overdueFollowUps }} Follow-up Overdue</span>
+                    </a>
                   } @else {
                     <span class="text-emerald font-semibold">✓ Jadwal Follow-up Terkendali</span>
                   }
@@ -600,6 +622,16 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
     this.filterStartDate = '';
     this.filterEndDate = '';
     this.loadDashboard();
+  }
+
+  drillParams(drill: CoeDrillKey): Record<string, string> {
+    return {
+      drill,
+      coe: this.filterCoeId,
+      navigator: this.filterNavigator,
+      from: this.filterStartDate,
+      to: this.filterEndDate
+    };
   }
 
   get filteredOpportunities(): CoeOpportunityRow[] {

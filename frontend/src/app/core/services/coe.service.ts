@@ -132,6 +132,53 @@ export interface AuditLogDto {
   timestamp: string;
 }
 
+// Drill-down angka Dashboard CoE → Patient Tracker. Aturan harus sama dengan perhitungan di CoeController.GetDashboard.
+const CONVERSION_TYPES = [
+  'Surgery Conversion',
+  'Inpatient Admission Conversion',
+  'OPD Follow-Up Conversion',
+  'Specialist Referral Conversion',
+  'Radiology & Laboratory Conversion'
+];
+const RECOVERY_TYPES = ['Surgery Leakage Recovery', 'Patient Leakage Recovery'];
+
+export const COE_DRILLS = {
+  'all': {
+    label: 'Semua episode navigasi',
+    match: (_: CoePatientCaseDto) => true
+  },
+  'success': {
+    label: 'Berhasil (Converted + Recovered, semua tipe)',
+    match: (c: CoePatientCaseDto) => c.outcome === 'Converted' || c.outcome === 'Recovered'
+  },
+  'active': {
+    label: 'Masih berjalan (status Open / Pending)',
+    match: (c: CoePatientCaseDto) => c.caseStatus === 'Open' || c.caseStatus === 'Pending'
+  },
+  'overdue': {
+    label: 'Follow-up Overdue',
+    match: (c: CoePatientCaseDto) => c.isFollowUpOverdue
+  },
+  'conv-success': {
+    label: 'Converted (5 tipe konversi)',
+    match: (c: CoePatientCaseDto) => CONVERSION_TYPES.includes(c.opportunityType) && c.outcome === 'Converted'
+  },
+  'conv-decided': {
+    label: 'Decided Cases (5 tipe konversi, di luar Pending)',
+    match: (c: CoePatientCaseDto) => CONVERSION_TYPES.includes(c.opportunityType) && c.outcome !== 'Pending'
+  },
+  'rec-success': {
+    label: 'Recovered (tipe Leakage Recovery)',
+    match: (c: CoePatientCaseDto) => RECOVERY_TYPES.includes(c.opportunityType) && c.outcome === 'Recovered'
+  },
+  'rec-decided': {
+    label: 'Decided Cases (tipe Leakage Recovery, di luar Pending)',
+    match: (c: CoePatientCaseDto) => RECOVERY_TYPES.includes(c.opportunityType) && c.outcome !== 'Pending'
+  }
+};
+
+export type CoeDrillKey = keyof typeof COE_DRILLS;
+
 @Injectable({
   providedIn: 'root'
 })
