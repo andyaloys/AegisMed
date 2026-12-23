@@ -360,9 +360,17 @@ import { DashboardService } from '../../core/services/dashboard.service';
                           <span class="cat-code-badge">{{ c.coeCode }}</span>
                           <strong style="font-size:0.9rem; color:var(--text-primary, #0f172a);">{{ c.coeName }}</strong>
                         </div>
-                        <span class="achievement-badge" [class.met]="c.conversionRate >= 70" [class.unmet]="c.conversionRate < 70 && c.totalCases > 0">
-                          {{ c.conversionRate }}% Conv.
-                        </span>
+                        <div style="text-align:right;">
+                          <span class="achievement-badge" [class.met]="c.conversionRate >= 70" [class.unmet]="c.conversionRate < 70 && c.totalCases > 0">
+                            {{ c.conversionRate }}% Conv.
+                          </span>
+                          <div style="font-size:0.72rem; color:#64748b; margin-top:3px;">
+                            <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-success', c.coeCenterId)"><strong>{{ c.conversionSuccess }}</strong></a>
+                            dari
+                            <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-decided', c.coeCenterId)"><strong>{{ c.conversionDecided }}</strong></a>
+                            (5 tipe)
+                          </div>
+                        </div>
                       </div>
                       <div class="kpi-progress-bar" style="margin:6px 0 8px;">
                         <div class="kpi-progress-fill" [ngClass]="c.conversionRate >= 70 ? 'bg-emerald' : 'bg-blue'" [style.width.%]="c.conversionRate"></div>
@@ -376,15 +384,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
                           • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('waiting', c.coeCenterId)"><strong>{{ c.pending }}</strong> Menunggu Hasil</a>
                         </div>
                         <div>
-                          Berkas belum ditutup:
-                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('active', c.coeCenterId)"><strong>{{ c.openCases }}</strong></a>
-                        </div>
-                        <div>
-                          Konversi (5 tipe):
-                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-success', c.coeCenterId)"><strong>{{ c.conversionSuccess }}</strong></a>
-                          dari
-                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-decided', c.coeCenterId)"><strong>{{ c.conversionDecided }}</strong></a>
-                          = {{ c.conversionRate }}%
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('active', c.coeCenterId)"><strong>{{ c.openCases }}</strong> Berkas Belum Ditutup</a>
                         </div>
                       </div>
                     </div>
