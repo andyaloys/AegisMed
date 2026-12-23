@@ -245,8 +245,8 @@ import { DashboardService } from '../../core/services/dashboard.service';
               <div class="gauge-card-footer">
                 <span class="text-xs text-muted">
                   <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-success')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionSuccess }} Converted</a>
-                  dari
-                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-decided')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionDecided }} Decided Cases</a>
+                  •
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-failed')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionDecided - dashboard.summary.conversionSuccess }} Tidak Converted</a>
                 </span>
               </div>
             </div>

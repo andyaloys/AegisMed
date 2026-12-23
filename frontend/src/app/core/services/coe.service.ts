@@ -167,6 +167,11 @@ export const COE_DRILLS = {
     label: 'Decided Cases (5 tipe konversi, di luar Pending)',
     match: (c: CoePatientCaseDto) => CONVERSION_TYPES.includes(c.opportunityType) && c.outcome !== 'Pending'
   },
+  'conv-failed': {
+    label: 'Tidak Converted (5 tipe konversi, di luar Pending)',
+    match: (c: CoePatientCaseDto) =>
+      CONVERSION_TYPES.includes(c.opportunityType) && c.outcome !== 'Pending' && c.outcome !== 'Converted'
+  },
   'rec-success': {
     label: 'Recovered (tipe Leakage Recovery)',
     match: (c: CoePatientCaseDto) => RECOVERY_TYPES.includes(c.opportunityType) && c.outcome === 'Recovered'
