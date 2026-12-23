@@ -940,19 +940,21 @@ public class CoeController : ControllerBase
             .GroupBy(c => new { c.HospitalSiteId, Name = c.HospitalSite?.Name ?? "Unknown", Code = c.HospitalSite?.Code ?? "" })
             .Select(g =>
             {
-                var conv = g.Where(x => ConversionTypes.Contains(x.OpportunityType)).ToList();
-                var convDec = conv.Count(x => !x.Outcome.Equals("Pending", StringComparison.OrdinalIgnoreCase));
-                var convOk = conv.Count(x => x.Outcome.Equals("Converted", StringComparison.OrdinalIgnoreCase));
+                // Performa keseluruhan: semua opportunity type, Outcome Pending tidak masuk pembagi
+                var decided = g.Count(x => !x.Outcome.Equals("Pending", StringComparison.OrdinalIgnoreCase));
+                var converted = g.Count(x => x.Outcome.Equals("Converted", StringComparison.OrdinalIgnoreCase));
+                var recovered = g.Count(x => x.Outcome.Equals("Recovered", StringComparison.OrdinalIgnoreCase));
                 return new
                 {
                     SiteId = g.Key.HospitalSiteId,
                     SiteName = g.Key.Name,
                     SiteCode = g.Key.Code,
                     TotalCases = g.Count(),
-                    Converted = g.Count(x => x.Outcome.Equals("Converted", StringComparison.OrdinalIgnoreCase)),
-                    Recovered = g.Count(x => x.Outcome.Equals("Recovered", StringComparison.OrdinalIgnoreCase)),
+                    Converted = converted,
+                    Recovered = recovered,
+                    DecidedCases = decided,
                     OpenCases = g.Count(x => !x.CaseStatus.Equals("Closed", StringComparison.OrdinalIgnoreCase)),
-                    ConversionRate = convDec > 0 ? Math.Round((double)convOk * 100.0 / convDec, 1) : 0.0
+                    SuccessRate = decided > 0 ? Math.Round((double)(converted + recovered) * 100.0 / decided, 1) : 0.0
                 };
             })
             .OrderByDescending(x => x.TotalCases)

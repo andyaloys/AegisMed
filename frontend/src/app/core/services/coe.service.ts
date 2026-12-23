@@ -110,8 +110,9 @@ export interface CoeDashboardDto {
     totalCases: number;
     converted: number;
     recovered: number;
+    decidedCases: number;
     openCases: number;
-    conversionRate: number;
+    successRate: number;
   }[];
   navigators: string[];
 }

@@ -215,6 +215,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 <div>
                   <span class="card-tag-sm">CONVERSION RATE *</span>
                   <h2 class="gauge-card-title">Konversi Layanan CoE</h2>
+                  <span class="text-xs text-muted">Dari 5 tipe konversi</span>
                 </div>
                 <span class="benchmark-pill" [class.pass]="dashboard.summary.conversionRate >= 70" [class.fail]="dashboard.summary.conversionRate < 70 && dashboard.summary.conversionDecided > 0">
                   Excl. Pending
@@ -476,7 +477,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
               <div class="panel-card-header">
                 <div>
                   <h2 class="panel-title">Peringkat Performa CoE Antar Rumah Sakit</h2>
-                  <span class="panel-subtitle">Perbandingan volume navigasi pasien dan tingkat konversi lintas unit Mayapada Hospital Group</span>
+                  <span class="panel-subtitle">Perbandingan volume navigasi pasien dan tingkat keberhasilan (semua tipe, di luar Pending) lintas unit Mayapada Hospital Group</span>
                 </div>
               </div>
 
@@ -488,11 +489,11 @@ import { DashboardService } from '../../core/services/dashboard.service';
                     </div>
                     <div class="unit-meta">
                       <span class="unit-name">{{ s.siteName }}</span>
-                      <span class="unit-site">{{ s.siteCode }} • {{ s.totalCases }} Kasus • {{ s.converted }} Converted • {{ s.recovered }} Recovered</span>
+                      <span class="unit-site">{{ s.siteCode }} • {{ s.totalCases }} Kasus • {{ s.converted }} Converted • {{ s.recovered }} Recovered • {{ s.decidedCases }} Decided</span>
                     </div>
                     <div class="unit-score-block">
-                      <span class="achievement-badge" [class.met]="s.conversionRate >= 70" [class.unmet]="s.conversionRate < 70 && s.totalCases > 0">
-                        {{ s.conversionRate }}%
+                      <span class="achievement-badge" [class.met]="s.successRate >= 70" [class.unmet]="s.successRate < 70 && s.totalCases > 0">
+                        {{ s.successRate }}%
                       </span>
                     </div>
                   </div>
