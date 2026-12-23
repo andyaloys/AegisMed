@@ -100,7 +100,11 @@ export interface CoeDashboardDto {
     totalCases: number;
     converted: number;
     recovered: number;
+    notConverted: number;
+    pending: number;
     openCases: number;
+    conversionSuccess: number;
+    conversionDecided: number;
     conversionRate: number;
   }[];
   siteBreakdown: {
@@ -150,6 +154,22 @@ export const COE_DRILLS = {
   'success': {
     label: 'Berhasil (Converted + Recovered, semua tipe)',
     match: (c: CoePatientCaseDto) => c.outcome === 'Converted' || c.outcome === 'Recovered'
+  },
+  'converted': {
+    label: 'Converted (semua tipe)',
+    match: (c: CoePatientCaseDto) => c.outcome === 'Converted'
+  },
+  'recovered': {
+    label: 'Recovered (semua tipe)',
+    match: (c: CoePatientCaseDto) => c.outcome === 'Recovered'
+  },
+  'not-converted': {
+    label: 'Tidak Converted (semua tipe)',
+    match: (c: CoePatientCaseDto) => c.outcome === 'Not Converted'
+  },
+  'waiting': {
+    label: 'Menunggu Hasil (Outcome Pending)',
+    match: (c: CoePatientCaseDto) => c.outcome === 'Pending'
   },
   'active': {
     label: 'Masih berjalan (status Open / Pending)',

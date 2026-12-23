@@ -928,7 +928,11 @@ public class CoeController : ControllerBase
                     TotalCases = g.Count(),
                     Converted = g.Count(x => x.Outcome.Equals("Converted", StringComparison.OrdinalIgnoreCase)),
                     Recovered = g.Count(x => x.Outcome.Equals("Recovered", StringComparison.OrdinalIgnoreCase)),
+                    NotConverted = g.Count(x => x.Outcome.Equals("Not Converted", StringComparison.OrdinalIgnoreCase)),
+                    Pending = g.Count(x => x.Outcome.Equals("Pending", StringComparison.OrdinalIgnoreCase)),
                     OpenCases = g.Count(x => !x.CaseStatus.Equals("Closed", StringComparison.OrdinalIgnoreCase)),
+                    ConversionSuccess = convOk,
+                    ConversionDecided = convDec,
                     ConversionRate = convDec > 0 ? Math.Round((double)convOk * 100.0 / convDec, 1) : 0.0
                 };
             })

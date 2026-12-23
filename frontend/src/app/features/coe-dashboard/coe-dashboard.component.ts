@@ -268,8 +268,11 @@ import { DashboardService } from '../../core/services/dashboard.service';
                   <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('success')" title="Lihat daftar kasusnya">
                     <span class="text-emerald font-semibold">{{ dashboard.outcomeSnapshot.converted + dashboard.outcomeSnapshot.recovered }} Berhasil</span>
                   </a>
-                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('active')" title="Lihat daftar kasusnya">
-                    <span class="text-muted">• {{ dashboard.summary.openPendingCases }} masih berjalan</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('not-converted')" title="Lihat daftar kasusnya">
+                    <span class="text-muted">• {{ dashboard.outcomeSnapshot.notConverted }} Tidak Converted</span>
+                  </a>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('waiting')" title="Lihat daftar kasusnya">
+                    <span class="text-muted">• {{ dashboard.outcomeSnapshot.pending }} Menunggu Hasil</span>
                   </a>
                 </div>
               </div>
@@ -364,9 +367,25 @@ import { DashboardService } from '../../core/services/dashboard.service';
                       <div class="kpi-progress-bar" style="margin:6px 0 8px;">
                         <div class="kpi-progress-fill" [ngClass]="c.conversionRate >= 70 ? 'bg-emerald' : 'bg-blue'" [style.width.%]="c.conversionRate"></div>
                       </div>
-                      <div style="display:flex; justify-content:space-between; font-size:0.76rem; color:#64748b;">
-                        <span><strong>{{ c.totalCases }}</strong> Total Kasus • <strong class="text-emerald">{{ c.converted }}</strong> Converted • <strong>{{ c.recovered }}</strong> Recovered</span>
-                        <span>{{ c.openCases }} Open</span>
+                      <div style="font-size:0.76rem; color:#64748b; line-height:1.7;">
+                        <div>
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('all', c.coeCenterId)"><strong>{{ c.totalCases }}</strong> Kasus</a>
+                          • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('converted', c.coeCenterId)"><strong class="text-emerald">{{ c.converted }}</strong> Converted</a>
+                          • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('recovered', c.coeCenterId)"><strong>{{ c.recovered }}</strong> Recovered</a>
+                          • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('not-converted', c.coeCenterId)"><strong>{{ c.notConverted }}</strong> Tidak Converted</a>
+                          • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('waiting', c.coeCenterId)"><strong>{{ c.pending }}</strong> Menunggu Hasil</a>
+                        </div>
+                        <div>
+                          Berkas belum ditutup:
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('active', c.coeCenterId)"><strong>{{ c.openCases }}</strong></a>
+                        </div>
+                        <div>
+                          Konversi (5 tipe):
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-success', c.coeCenterId)"><strong>{{ c.conversionSuccess }}</strong></a>
+                          dari
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-decided', c.coeCenterId)"><strong>{{ c.conversionDecided }}</strong></a>
+                          = {{ c.conversionRate }}%
+                        </div>
                       </div>
                     </div>
                   }
@@ -624,10 +643,10 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
     this.loadDashboard();
   }
 
-  drillParams(drill: CoeDrillKey): Record<string, string> {
+  drillParams(drill: CoeDrillKey, coeId = this.filterCoeId): Record<string, string> {
     return {
       drill,
-      coe: this.filterCoeId,
+      coe: coeId,
       navigator: this.filterNavigator,
       from: this.filterStartDate,
       to: this.filterEndDate
