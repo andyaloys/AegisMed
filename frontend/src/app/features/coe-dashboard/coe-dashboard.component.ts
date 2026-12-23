@@ -546,7 +546,13 @@ import { DashboardService } from '../../core/services/dashboard.service';
                     </div>
                     <div class="unit-meta">
                       <span class="unit-name">{{ s.siteName }}</span>
-                      <span class="unit-site">{{ s.siteCode }} • {{ s.totalCases }} Kasus • {{ s.converted }} Converted • {{ s.recovered }} Recovered • {{ s.decidedCases }} Decided</span>
+                      <span class="unit-site">
+                        {{ s.siteCode }}
+                        • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('all', filterCoeId, '', s.siteId)">{{ s.totalCases }} Kasus</a>
+                        • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('converted', filterCoeId, '', s.siteId)">{{ s.converted }} Converted</a>
+                        • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('recovered', filterCoeId, '', s.siteId)">{{ s.recovered }} Recovered</a>
+                        • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('decided', filterCoeId, '', s.siteId)">{{ s.decidedCases }} Decided</a>
+                      </span>
                     </div>
                     <div class="unit-score-block">
                       <span class="achievement-badge" [class.met]="s.successRate >= 70" [class.unmet]="s.successRate < 70 && s.totalCases > 0">
@@ -659,11 +665,12 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
     this.loadDashboard();
   }
 
-  drillParams(drill: CoeDrillKey, coeId = this.filterCoeId, opportunityType = ''): Record<string, string> {
+  drillParams(drill: CoeDrillKey, coeId = this.filterCoeId, opportunityType = '', siteId = ''): Record<string, string> {
     return {
       drill,
       coe: coeId,
       opp: opportunityType,
+      site: siteId,
       navigator: this.filterNavigator,
       from: this.filterStartDate,
       to: this.filterEndDate

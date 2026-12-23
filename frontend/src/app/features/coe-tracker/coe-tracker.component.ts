@@ -952,6 +952,7 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   drill: CoeDrillKey | null = null;
   drillNavigator = '';
   private drillOpportunity = '';
+  private drillSiteId = '';
 
   caseModalOpen = false;
   editingCaseId: string | null = null;
@@ -993,9 +994,15 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
       });
     initialized = true;
     // Reload saat navbar site selector berubah
+    let navbarSiteId = this.dashboardService.getSelectedSiteId();
     this.dashboardService.selectedSiteId$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(() => this.loadCases());
+      .subscribe(() => {
+        const siteId = this.dashboardService.getSelectedSiteId();
+        if (siteId !== navbarSiteId) this.drillSiteId = '';
+        navbarSiteId = siteId;
+        this.loadCases();
+      });
   }
 
   ngOnDestroy(): void {
@@ -1006,8 +1013,10 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   get drillLabel(): string {
     if (!this.drill) return '';
     const opportunity = this.drillOpportunity ? ` • ${this.drillOpportunity}` : '';
+    const siteName = this.sites.find(s => s.id === this.drillSiteId)?.name;
+    const site = siteName ? ` • ${siteName}` : '';
     const navigator = this.drillNavigator ? ` • Navigator: ${this.drillNavigator}` : '';
-    return COE_DRILLS[this.drill].label + opportunity + navigator;
+    return COE_DRILLS[this.drill].label + opportunity + site + navigator;
   }
 
   private applyDrillParams(params: ParamMap): void {
@@ -1016,6 +1025,7 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
     this.drillNavigator = this.drill ? params.get('navigator') ?? '' : '';
     const previousOpportunity = this.drillOpportunity;
     this.drillOpportunity = this.drill ? params.get('opp') ?? '' : '';
+    this.drillSiteId = this.drill ? params.get('site') ?? '' : '';
     if (!this.drill) {
       if (previousOpportunity) this.filterOpportunity = '';
       return;
@@ -1196,7 +1206,7 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
     // Gunakan siteId dari navbar global selector
     const globalSiteId = this.dashboardService.getSelectedSiteId();
     this.coeService.getCases({
-      siteId: globalSiteId || undefined,
+      siteId: this.drillSiteId || globalSiteId || undefined,
       coeCenterId: this.filterCoeId || undefined,
       opportunityType: this.filterOpportunity || undefined,
       caseStatus: this.filterStatus || undefined,
