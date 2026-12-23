@@ -409,19 +409,19 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">✓ Converted (Berhasil Konversi Layanan)</span>
-                  <span class="appr-pill green">{{ dashboard.outcomeSnapshot.converted }} kasus</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('converted')" title="Lihat daftar kasusnya"><span class="appr-pill green">{{ dashboard.outcomeSnapshot.converted }} kasus</span></a>
                 </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">🔄 Recovered (Leakage Berhasil Dipulihkan)</span>
-                  <span class="appr-pill blue">{{ dashboard.outcomeSnapshot.recovered }} kasus</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('recovered')" title="Lihat daftar kasusnya"><span class="appr-pill blue">{{ dashboard.outcomeSnapshot.recovered }} kasus</span></a>
                 </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">⏳ Pending (Menunggu Keputusan / Proses)</span>
-                  <span class="appr-pill amber">{{ dashboard.outcomeSnapshot.pending }} kasus</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('waiting')" title="Lihat daftar kasusnya"><span class="appr-pill amber">{{ dashboard.outcomeSnapshot.pending }} kasus</span></a>
                 </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">✗ Not Converted (Tidak Konversi)</span>
-                  <span class="appr-pill" style="background:#fee2e2; color:#e11d48;">{{ dashboard.outcomeSnapshot.notConverted }} kasus</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('not-converted')" title="Lihat daftar kasusnya"><span class="appr-pill" style="background:#fee2e2; color:#e11d48;">{{ dashboard.outcomeSnapshot.notConverted }} kasus</span></a>
                 </div>
                 <!-- Section label: Appointments (metrik terpisah) -->
                 <div style="padding:4px 14px 2px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#64748b; border-bottom:1px solid #f1f5f9; margin-top:4px;">
@@ -429,11 +429,11 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">📅 Appointments Attended (Hadir Sesuai Jadwal)</span>
-                  <span class="appr-pill purple">{{ dashboard.outcomeSnapshot.appointmentsAttended }} jadwal</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('attended')" title="Lihat daftar kasusnya"><span class="appr-pill purple">{{ dashboard.outcomeSnapshot.appointmentsAttended }} jadwal</span></a>
                 </div>
                 <div class="appr-item" style="padding:10px 14px;">
                   <span class="appr-label">⚠️ Appointments No-show (Tidak Hadir)</span>
-                  <span class="appr-pill" style="background:#f1f5f9; color:#475569;">{{ dashboard.outcomeSnapshot.appointmentsNoShow }} jadwal</span>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('no-show')" title="Lihat daftar kasusnya"><span class="appr-pill" style="background:#f1f5f9; color:#475569;">{{ dashboard.outcomeSnapshot.appointmentsNoShow }} jadwal</span></a>
                 </div>
               </div>
             </div>
@@ -488,9 +488,21 @@ import { DashboardService } from '../../core/services/dashboard.service';
                       <td>
                         <span class="cat-pill">{{ getOpportunityGroupLabel(row.opportunityType) }}</span>
                       </td>
-                      <td class="text-center font-mono font-medium">{{ row.totalCases }}</td>
-                      <td class="text-center font-mono font-semibold text-emerald">{{ row.successfulOutcomes }}</td>
-                      <td class="text-center font-mono">{{ row.eligibleDecided }}</td>
+                      <td class="text-center font-mono font-medium">
+                        @if (row.totalCases) {
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('all', filterCoeId, row.opportunityType)" title="Lihat daftar kasusnya">{{ row.totalCases }}</a>
+                        } @else { 0 }
+                      </td>
+                      <td class="text-center font-mono font-semibold text-emerald">
+                        @if (row.successfulOutcomes) {
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams(successDrill(row.opportunityType), filterCoeId, row.opportunityType)" title="Lihat daftar kasusnya">{{ row.successfulOutcomes }}</a>
+                        } @else { 0 }
+                      </td>
+                      <td class="text-center font-mono">
+                        @if (row.eligibleDecided) {
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams(decidedDrill(row.opportunityType), filterCoeId, row.opportunityType)" title="Lihat daftar kasusnya">{{ row.eligibleDecided }}</a>
+                        } @else { 0 }
+                      </td>
                       <td class="text-center">
                         @if (row.eligibleDecided === 0) {
                           <span class="status-pill gray">0.0%</span>
@@ -500,7 +512,11 @@ import { DashboardService } from '../../core/services/dashboard.service';
                           </span>
                         }
                       </td>
-                      <td class="text-center font-mono">{{ row.openCases }}</td>
+                      <td class="text-center font-mono">
+                        @if (row.openCases) {
+                          <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('active', filterCoeId, row.opportunityType)" title="Lihat daftar kasusnya">{{ row.openCases }}</a>
+                        } @else { 0 }
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -643,10 +659,11 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
     this.loadDashboard();
   }
 
-  drillParams(drill: CoeDrillKey, coeId = this.filterCoeId): Record<string, string> {
+  drillParams(drill: CoeDrillKey, coeId = this.filterCoeId, opportunityType = ''): Record<string, string> {
     return {
       drill,
       coe: coeId,
+      opp: opportunityType,
       navigator: this.filterNavigator,
       from: this.filterStartDate,
       to: this.filterEndDate
@@ -666,6 +683,19 @@ export class CoeDashboardComponent implements OnInit, OnDestroy {
     if (opp.includes('Recovery')) return 'RECOVERY';
     if (opp.includes('Conversion')) return 'CONVERSION';
     return 'OTHER';
+  }
+
+  // Kriteria "Successful" dan "Eligible / Decided" per tipe, sama dengan CoeController.GetDashboard
+  successDrill(opp: string): CoeDrillKey {
+    const group = this.getOpportunityGroup(opp);
+    if (group === 'CONVERSION') return 'converted';
+    if (group === 'RECOVERY') return 'recovered';
+    return opp === 'Appointment Attendance' ? 'attended' : 'closed';
+  }
+
+  decidedDrill(opp: string): CoeDrillKey {
+    if (this.getOpportunityGroup(opp) !== 'OTHER') return 'decided';
+    return opp === 'Appointment Attendance' ? 'attendance-decided' : 'all';
   }
 
   getOpportunityGroupLabel(opp: string): string {

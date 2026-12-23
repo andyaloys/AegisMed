@@ -951,6 +951,7 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
   // Filter dari angka Dashboard CoE (query params)
   drill: CoeDrillKey | null = null;
   drillNavigator = '';
+  private drillOpportunity = '';
 
   caseModalOpen = false;
   editingCaseId: string | null = null;
@@ -1004,19 +1005,25 @@ export class CoeTrackerComponent implements OnInit, OnDestroy {
 
   get drillLabel(): string {
     if (!this.drill) return '';
+    const opportunity = this.drillOpportunity ? ` • ${this.drillOpportunity}` : '';
     const navigator = this.drillNavigator ? ` • Navigator: ${this.drillNavigator}` : '';
-    return COE_DRILLS[this.drill].label + navigator;
+    return COE_DRILLS[this.drill].label + opportunity + navigator;
   }
 
   private applyDrillParams(params: ParamMap): void {
     const key = params.get('drill');
     this.drill = key && key in COE_DRILLS ? key as CoeDrillKey : null;
     this.drillNavigator = this.drill ? params.get('navigator') ?? '' : '';
-    if (!this.drill) return;
+    const previousOpportunity = this.drillOpportunity;
+    this.drillOpportunity = this.drill ? params.get('opp') ?? '' : '';
+    if (!this.drill) {
+      if (previousOpportunity) this.filterOpportunity = '';
+      return;
+    }
 
     this.activeTab = 'cases';
     this.search = '';
-    this.filterOpportunity = '';
+    this.filterOpportunity = this.drillOpportunity;
     this.filterOutcome = '';
     this.filterStatus = '';
     this.filterCoeId = params.get('coe') ?? '';

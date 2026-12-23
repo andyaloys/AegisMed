@@ -171,6 +171,26 @@ export const COE_DRILLS = {
     label: 'Menunggu Hasil (Outcome Pending)',
     match: (c: CoePatientCaseDto) => c.outcome === 'Pending'
   },
+  'attended': {
+    label: 'Appointment Attended (hadir)',
+    match: (c: CoePatientCaseDto) => c.appointmentStatus === 'Attended'
+  },
+  'no-show': {
+    label: 'Appointment No-show (tidak hadir)',
+    match: (c: CoePatientCaseDto) => c.appointmentStatus === 'No-show'
+  },
+  'closed': {
+    label: 'Kasus Closed',
+    match: (c: CoePatientCaseDto) => c.caseStatus === 'Closed'
+  },
+  'decided': {
+    label: 'Sudah ada hasil (di luar Pending)',
+    match: (c: CoePatientCaseDto) => c.outcome !== 'Pending'
+  },
+  'attendance-decided': {
+    label: 'Janji temu sudah ada hasil (Attended / No-show / Cancelled)',
+    match: (c: CoePatientCaseDto) => ['Attended', 'No-show', 'Cancelled'].includes(c.appointmentStatus)
+  },
   'active': {
     label: 'Masih berjalan (status Open / Pending)',
     match: (c: CoePatientCaseDto) => c.caseStatus === 'Open' || c.caseStatus === 'Pending'
