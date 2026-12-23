@@ -114,9 +114,12 @@ export interface CoeDashboardDto {
     totalCases: number;
     converted: number;
     recovered: number;
-    decidedCases: number;
+    notConverted: number;
+    pending: number;
     openCases: number;
-    successRate: number;
+    conversionSuccess: number;
+    conversionDecided: number;
+    conversionRate: number;
   }[];
   navigators: string[];
 }
@@ -208,7 +211,7 @@ export const COE_DRILLS = {
     match: (c: CoePatientCaseDto) => CONVERSION_TYPES.includes(c.opportunityType) && c.outcome !== 'Pending'
   },
   'conv-failed': {
-    label: 'Tidak Converted (5 tipe konversi, di luar Pending)',
+    label: 'Sudah ada hasil selain Converted (5 tipe konversi)',
     match: (c: CoePatientCaseDto) =>
       CONVERSION_TYPES.includes(c.opportunityType) && c.outcome !== 'Pending' && c.outcome !== 'Converted'
   },

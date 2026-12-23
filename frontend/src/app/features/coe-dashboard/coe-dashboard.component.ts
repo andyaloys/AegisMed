@@ -246,7 +246,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
                 <span class="text-xs text-muted">
                   <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-success')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionSuccess }} Converted</a>
                   •
-                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-failed')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionDecided - dashboard.summary.conversionSuccess }} Tidak Converted</a>
+                  <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-failed')" title="Lihat daftar kasusnya">{{ dashboard.summary.conversionDecided - dashboard.summary.conversionSuccess }} Lainnya</a>
                 </span>
               </div>
             </div>
@@ -534,7 +534,7 @@ import { DashboardService } from '../../core/services/dashboard.service';
               <div class="panel-card-header">
                 <div>
                   <h2 class="panel-title">Peringkat Performa CoE Antar Rumah Sakit</h2>
-                  <span class="panel-subtitle">Perbandingan volume navigasi pasien dan tingkat keberhasilan (semua tipe, di luar Pending) lintas unit Mayapada Hospital Group</span>
+                  <span class="panel-subtitle">Perbandingan volume navigasi pasien dan tingkat konversi lintas unit Mayapada Hospital Group</span>
                 </div>
               </div>
 
@@ -551,13 +551,20 @@ import { DashboardService } from '../../core/services/dashboard.service';
                         • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('all', filterCoeId, '', s.siteId)">{{ s.totalCases }} Kasus</a>
                         • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('converted', filterCoeId, '', s.siteId)">{{ s.converted }} Converted</a>
                         • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('recovered', filterCoeId, '', s.siteId)">{{ s.recovered }} Recovered</a>
-                        • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('decided', filterCoeId, '', s.siteId)">{{ s.decidedCases }} Decided</a>
+                        • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('not-converted', filterCoeId, '', s.siteId)">{{ s.notConverted }} Tidak Converted</a>
+                        • <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('waiting', filterCoeId, '', s.siteId)">{{ s.pending }} Menunggu Hasil</a>
                       </span>
                     </div>
-                    <div class="unit-score-block">
-                      <span class="achievement-badge" [class.met]="s.successRate >= 70" [class.unmet]="s.successRate < 70 && s.totalCases > 0">
-                        {{ s.successRate }}%
+                    <div class="unit-score-block" style="text-align:right;">
+                      <span class="achievement-badge" [class.met]="s.conversionRate >= 70" [class.unmet]="s.conversionRate < 70 && s.totalCases > 0">
+                        {{ s.conversionRate }}%
                       </span>
+                      <div style="font-size:0.72rem; color:#64748b; margin-top:3px;">
+                        <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-success', filterCoeId, '', s.siteId)"><strong>{{ s.conversionSuccess }}</strong></a>
+                        dari
+                        <a class="kpi-drill" routerLink="/coe/tracker" [queryParams]="drillParams('conv-decided', filterCoeId, '', s.siteId)"><strong>{{ s.conversionDecided }}</strong></a>
+                        (5 tipe)
+                      </div>
                     </div>
                   </div>
                 }
